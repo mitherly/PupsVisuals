@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "pupsvisuals",
+	"version": "${version}",
+	"name": "PupsVisuals",
+	"description": "Aesthetic client-side visuals mod for Fabric 1.21.11: GLSL shader sky (CineSky), Liquid Glass HUD, 3D Cosmetics with custom capes folder, Instant Replay, and profile sharing.",
+	"authors": [
+		"PupsVisuals"
+	],
+	"license": "MIT",
+	"icon": "assets/pupsvisuals/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.pupsvisuals.PupsVisuals"
+		]
+	},
+	"mixins": [
+		"pupsvisuals.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
