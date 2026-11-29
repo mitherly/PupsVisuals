@@ -1,6 +1,10 @@
-# PupsVisuals
-
-Эстетичный клиентский мод для **Minecraft 1.21.11 (Fabric)** с собственным SDF/GLSL рендером, кинематографическим шейдерным небом, Liquid Glass интерфейсом, 3D-косметикой, системой профилей и встроенным мгновенным реплеем.
+<div align="center">
+  <img src="docs/hero.jpg" alt="PupsVisuals — Лучшие визуалы" width="100%" />
+  <br /><br />
+  <img src="docs/logo.jpg" alt="PupsVisuals Logo" width="110" />
+  <h1>PupsVisuals</h1>
+  <p>Эстетичный клиентский мод для <b>Minecraft 1.21.11 (Fabric)</b> с собственным SDF/GLSL рендером, кинематографическим шейдерным небом, Liquid Glass интерфейсом, оптимизацией FPS, 3D-косметикой и системой профилей.</p>
+</div>
 
 ---
 
