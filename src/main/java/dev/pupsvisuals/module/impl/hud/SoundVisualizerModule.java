@@ -118,7 +118,7 @@ public class SoundVisualizerModule extends Module {
 		);
 
 		if (header) {
-			FontRenderer2D.drawScaled(ctx, "Sound", x + 8.0f, y + 4.0f, 0.68f, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD, false);
+			FontRenderer2D.drawScaled(ctx, dev.pupsvisuals.util.i18n.Lang.tr("Sound"), x + 8.0f, y + 4.0f, 0.68f, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD, false);
 			String tag = editorMode ? "DEMO" : lastSoundTag;
 			float tw = FontRenderer2D.widthScaled(tag, 0.60f, FontRenderer2D.Weight.BOLD);
 			FontRenderer2D.drawScaled(ctx, tag, x + width - 8.0f - tw, y + 4.3f, 0.60f, peakEnergy > 0.25f ? c2 : theme.getTextMuted(), FontRenderer2D.Weight.BOLD, false);

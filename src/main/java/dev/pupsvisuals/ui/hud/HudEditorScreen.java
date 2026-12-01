@@ -7,6 +7,7 @@ import dev.pupsvisuals.ui.gui.ClickGuiScreen;
 import dev.pupsvisuals.ui.notify.NotificationManager;
 import dev.pupsvisuals.util.color.ColorUtils;
 import dev.pupsvisuals.util.color.ThemeManager;
+import dev.pupsvisuals.util.i18n.Lang;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -46,12 +47,23 @@ public class HudEditorScreen extends Screen {
 		float cx = this.width * 0.5f;
 		float cy = this.height * 0.5f;
 
-		Render2D.roundedRect(context, cx - 0.5f, 0, 1.0f, this.height, 0.0f, ColorUtils.withAlpha(theme.getPrimary(), snapX ? 180 : 40));
-		Render2D.roundedRect(context, 0, cy - 0.5f, this.width, 1.0f, 0.0f, ColorUtils.withAlpha(theme.getSecondary(), snapY ? 180 : 40));
+		Render2D.roundedRect(context, cx - 0.5f, 0, 1.0f, this.height, 0.0f, ColorUtils.withAlpha(theme.getPrimary(), snapX ? 195 : 28));
+		Render2D.roundedRect(context, 0, cy - 0.5f, this.width, 1.0f, 0.0f, ColorUtils.withAlpha(theme.getSecondary(), snapY ? 195 : 28));
 
 		String hoveredId = findHoveredWidget(mouseX, mouseY);
 		String activeId = resizingId != null ? resizingId : (draggingId != null ? draggingId : hoveredId);
 		PupsVisuals.get().getHudManager().renderAll(context, true, hoveredId, activeId);
+
+		if (snapX) {
+			HudBounds db = draggingId != null ? PupsVisuals.get().getHudManager().getBounds(draggingId) : null;
+			float dotY = db != null ? (db.getY() + db.getScaledHeight() * 0.5f) : cy;
+			Render2D.circle(context, cx, dotY, 4.0f, theme.getPrimary());
+		}
+		if (snapY) {
+			HudBounds db = draggingId != null ? PupsVisuals.get().getHudManager().getBounds(draggingId) : null;
+			float dotX = db != null ? (db.getX() + db.getScaledWidth() * 0.5f) : cx;
+			Render2D.circle(context, dotX, cy, 4.0f, theme.getSecondary());
+		}
 
 		// Floating control bar positioned cleanly below Dynamic Island
 		float barW = 412.0f;
@@ -65,14 +77,14 @@ public class HudEditorScreen extends Screen {
 			ColorUtils.withAlpha(theme.getPrimary(), 115),
 			0, 0
 		);
-		FontRenderer2D.drawScaled(context, "ЛКМ: двигать • ПКМ: вкл/выкл • Колесо: 0.1x–2.5x", bx + 10.0f, by + 7.5f, 0.72f, theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
+		FontRenderer2D.drawScaled(context, Lang.t("ЛКМ: двигать • ПКМ: вкл/выкл • Колесо: 0.1x–2.5x", "LMB: move • RMB: toggle • Wheel: 0.1x–2.5x"), bx + 10.0f, by + 7.5f, 0.72f, theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
 
 		float resetW = 54.0f;
 		float resetX = bx + barW - resetW - 64.0f;
 		float btnY = by + 4.0f;
 		boolean hoverReset = mouseX >= resetX && mouseX <= resetX + resetW && mouseY >= btnY && mouseY <= btnY + 16.0f;
 		Render2D.roundedRect(context, resetX, btnY, resetW, 16.0f, 5.0f, ColorUtils.withAlpha(0xFFFFFFFF, hoverReset ? 36 : 18));
-		FontRenderer2D.drawCentered(context, "Сброс", resetX + resetW * 0.5f, btnY + 4.0f, 0.74f, theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
+		FontRenderer2D.drawCentered(context, Lang.t("Сброс", "Reset"), resetX + resetW * 0.5f, btnY + 4.0f, 0.74f, theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
 
 		float btnW = 54.0f;
 		float btnX = bx + barW - btnW - 5.0f;
@@ -82,7 +94,7 @@ public class HudEditorScreen extends Screen {
 			ColorUtils.withAlpha(theme.getPrimary(), hoverBack ? 240 : 185),
 			ColorUtils.withAlpha(theme.getSecondary(), hoverBack ? 240 : 185)
 		);
-		FontRenderer2D.drawCentered(context, "Назад", btnX + btnW * 0.5f, btnY + 4.0f, 0.74f, 0xFFFFFFFF, FontRenderer2D.Weight.BOLD, false);
+		FontRenderer2D.drawCentered(context, Lang.t("Назад", "Back"), btnX + btnW * 0.5f, btnY + 4.0f, 0.74f, 0xFFFFFFFF, FontRenderer2D.Weight.BOLD, false);
 	}
 
 	private String findHoveredWidget(double mouseX, double mouseY) {
@@ -110,7 +122,7 @@ public class HudEditorScreen extends Screen {
 		float resetX = bx + barW - resetW - 64.0f;
 		if (click.button() == 0 && mx >= resetX && mx <= resetX + resetW && my >= btnY && my <= btnY + 16.0f) {
 			PupsVisuals.get().getHudManager().resetAllPositions();
-			PupsVisuals.get().getNotificationManager().push("HUD", "Позиции и размеры сброшены", NotificationManager.Type.INFO, 1600L);
+			PupsVisuals.get().getNotificationManager().push("HUD", Lang.t("Позиции и размеры сброшены", "Positions & sizes reset"), NotificationManager.Type.INFO, 1600L);
 			return true;
 		}
 
@@ -249,7 +261,7 @@ public class HudEditorScreen extends Screen {
 	@Override
 	public void close() {
 		PupsVisuals.get().getConfigManager().save(PupsVisuals.get().getActiveProfile());
-		PupsVisuals.get().getNotificationManager().push("HUD", "Позиции и размеры сохранены", NotificationManager.Type.SUCCESS, 1800L);
+		PupsVisuals.get().getNotificationManager().push("HUD", Lang.t("Позиции и размеры сохранены", "Positions & sizes saved"), NotificationManager.Type.SUCCESS, 1800L);
 		if (this.client != null) {
 			this.client.setScreen(parent != null ? parent : new ClickGuiScreen());
 		}

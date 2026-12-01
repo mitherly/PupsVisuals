@@ -27,18 +27,18 @@ import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class TargetHudModule extends Module {
-	public final ModeSetting style = addSetting(new ModeSetting("Стиль", "Дизайн окна цели", "Pulse Glass", "Pulse Glass", "Rival Ring", "Neon Split", "Compact"));
-	public final ModeSetting openStyle = addSetting(new ModeSetting("Анимация", "Анимация появления окна цели", "Bounce", "Bounce", "Pop", "Slide", "Flip", "Rotate", "Zoom"));
-	public final ModeSetting deathAnim = addSetting(new ModeSetting("Анимация смерти", "Эффект при гибели цели", "Explosion", "Explosion", "Fade", "None"));
+	public final ModeSetting style = addSetting(new ModeSetting("Стиль", "Дизайн окна цели", "Compact", "Compact", "Pulse Glass", "Rival Ring", "Neon Split"));
+	public final ModeSetting openStyle = addSetting(new ModeSetting("Анимация", "Анимация появления окна цели", "Slide", "Slide", "Bounce", "Pop", "Flip", "Rotate", "Zoom"));
+	public final ModeSetting deathAnim = addSetting(new ModeSetting("Анимация смерти", "Эффект при гибели цели", "Fade", "Fade", "Explosion", "None"));
 	public final BooleanSetting dynamicHpColor = addSetting(new BooleanSetting("Фазы цвета HP", "Менять цвет полоски при среднем и низком HP", true));
-	public final BooleanSetting pulseLowHp = addSetting(new BooleanSetting("Пульс Low-HP", "Тревожное свечение, когда у цели < 30% HP", true));
-	public final BooleanSetting shakeOnHit = addSetting(new BooleanSetting("Тряска при ударе", "Живая отдача панели при попаданиях", true));
+	public final BooleanSetting pulseLowHp = addSetting(new BooleanSetting("Пульс Low-HP", "Тревожное свечение, когда у цели < 30% HP", false));
+	public final BooleanSetting shakeOnHit = addSetting(new BooleanSetting("Тряска при ударе", "Живая отдача панели при попаданиях", false));
 	public final BooleanSetting showAvatar = addSetting(new BooleanSetting("Аватар", "Показывать голову или иконку цели", true));
 	public final BooleanSetting showHpText = addSetting(new BooleanSetting("Цифры HP", "Показывать точное значение здоровья", true));
 	public final BooleanSetting showArmor = addSetting(new BooleanSetting("Броня и рука", "Показывать экипировку цели", true));
 	public final BooleanSetting showStatus = addSetting(new BooleanSetting("Статус WIN/LOSE", "Сравнение HP с вашим", true));
 	public final BooleanSetting showKillCount = addSetting(new BooleanSetting("Счётчик убийств", "Показывать фраги за сессию в панели", false));
-	public final BooleanSetting hitSparks = addSetting(new BooleanSetting("Искры при ударе", "Частицы внутри панели при попадании", true));
+	public final BooleanSetting hitSparks = addSetting(new BooleanSetting("Искры при ударе", "Частицы внутри панели при попадании", false));
 	public final BooleanSetting glow = addSetting(new BooleanSetting("Свечение", "Мягкий ореол под окном", false));
 	public final NumberSetting holdSeconds = addSetting(new NumberSetting("Таймер цели", "Время отображения после удара", 4.5, 1.5, 10.0, 0.5, "с"));
 
@@ -176,8 +176,8 @@ public class TargetHudModule extends Module {
 		boolean compact = style.is("Compact");
 		boolean rivalRing = style.is("Rival Ring");
 		boolean neonSplit = style.is("Neon Split");
-		float width = compact ? 152.0f : (neonSplit ? 190.0f : 180.0f);
-		float height = compact ? 44.0f : 56.0f;
+		float width = compact ? 140.0f : (neonSplit ? 184.0f : 172.0f);
+		float height = compact ? 37.0f : 52.0f;
 		bounds.setWidth(width);
 		bounds.setHeight(height);
 
@@ -324,8 +324,8 @@ public class TargetHudModule extends Module {
 			Render2D.roundedRectVertical(ctx, x + 3.0f, y + 6.0f, 2.6f, height - 12.0f, 1.3f, hpC1, hpC2);
 		}
 
-		int headSize = showAvatar.isEnabled() ? (compact ? 26 : 32) : 0;
-		float headX = x + (neonSplit ? 11.0f : 9.0f);
+		int headSize = showAvatar.isEnabled() ? (compact ? 24 : 30) : 0;
+		float headX = x + (neonSplit ? 10.0f : 7.5f);
 		float headY = y + (height - headSize) * 0.5f;
 
 		if (showAvatar.isEnabled()) {
@@ -387,13 +387,26 @@ public class TargetHudModule extends Module {
 		if (showHpText.isEnabled()) {
 			String hpText = playingDeath
 				? "DEAD"
-				: String.format(Locale.US, "%.1f", hp) + (absorption > 0.05f ? String.format(Locale.US, "+%.0f", absorption) : "") + " HP";
-			float hpTw = FontRenderer2D.widthScaled(hpText, 0.74f, FontRenderer2D.Weight.BOLD);
-			int hpTextCol = playingDeath ? ColorUtils.withAlpha(0xFFF43F5E, alphaOpen) : ColorUtils.mulAlpha(theme.getTextMuted(), alphaOpen);
-			FontRenderer2D.drawScaled(ctx, hpText, rightEdge - hpTw, y + (compact ? 8.0f : 9.5f), 0.74f, hpTextCol, playingDeath ? FontRenderer2D.Weight.BOLD : FontRenderer2D.Weight.MEDIUM, false);
+				: String.format(Locale.US, compact ? "%.0fhp" : "%.1f HP", hp)
+					+ (!compact && absorption > 0.05f ? String.format(Locale.US, "+%.0f", absorption) : "");
+			float hpTw = FontRenderer2D.widthScaled(hpText, compact ? 0.68f : 0.74f, FontRenderer2D.Weight.BOLD);
+			int hpTextCol = playingDeath
+				? ColorUtils.withAlpha(0xFFF43F5E, alphaOpen)
+				: (compact ? ColorUtils.mulAlpha(hpC1, alphaOpen) : ColorUtils.mulAlpha(theme.getTextMuted(), alphaOpen));
+			FontRenderer2D.drawScaled(ctx, hpText, rightEdge - hpTw, y + (compact ? 25.0f : 9.5f),
+				compact ? 0.68f : 0.74f, hpTextCol, playingDeath || compact ? FontRenderer2D.Weight.BOLD : FontRenderer2D.Weight.MEDIUM, false);
 		}
 
-		if (showStatus.isEnabled() && !compact) {
+		if (showStatus.isEnabled() && compact) {
+			float myTotal = mc.player.getHealth() + mc.player.getAbsorptionAmount();
+			float tgtTotal = hp + absorption;
+			String badge = Math.abs(myTotal - tgtTotal) < 0.5f ? "DRAW" : (myTotal > tgtTotal ? "WIN" : "LOSE");
+			int badgeCol = badge.equals("WIN") ? 0xFF22C55E : (badge.equals("LOSE") ? 0xFFF43F5E : 0xFFF59E0B);
+			float bw = FontRenderer2D.widthScaled(badge, 0.58f, FontRenderer2D.Weight.BOLD) + 6.0f;
+			float bx = rightEdge - bw;
+			Render2D.roundedRect(ctx, bx, y + 6.8f, bw, 9.5f, 3.0f, ColorUtils.withAlpha(badgeCol, Math.round(42 * alphaOpen)));
+			FontRenderer2D.drawCenteredScaled(ctx, badge, bx + bw * 0.5f, y + 8.6f, ColorUtils.mulAlpha(badgeCol, alphaOpen), 0.58f, FontRenderer2D.Weight.BOLD);
+		} else if (showStatus.isEnabled()) {
 			float myTotal = mc.player.getHealth() + mc.player.getAbsorptionAmount();
 			float tgtTotal = hp + absorption;
 			String badge = Math.abs(myTotal - tgtTotal) < 0.5f ? "DRAW" : (myTotal > tgtTotal ? "WIN" : "LOSE");
@@ -406,10 +419,10 @@ public class TargetHudModule extends Module {
 				FontRenderer2D.drawScaled(ctx, kTxt, infoX + bw + 5.0f, y + 20.8f, 0.64f, ColorUtils.mulAlpha(theme.getTextMuted(), alphaOpen), FontRenderer2D.Weight.SEMIBOLD, false);
 			}
 		} else if (showKillCount.isEnabled() && !compact) {
-			FontRenderer2D.drawScaled(ctx, "Kills: " + sessionKills, infoX, y + 20.5f, 0.66f, ColorUtils.mulAlpha(theme.getTextMuted(), alphaOpen), FontRenderer2D.Weight.SEMIBOLD, false);
+			FontRenderer2D.drawScaled(ctx, dev.pupsvisuals.util.i18n.Lang.t("Убийств: ", "Kills: ") + sessionKills, infoX, y + 20.5f, 0.66f, ColorUtils.mulAlpha(theme.getTextMuted(), alphaOpen), FontRenderer2D.Weight.SEMIBOLD, false);
 		}
 
-		if (showArmor.isEnabled() && !compact) {
+		if (showArmor.isEnabled()) {
 			ItemStack[] gear = new ItemStack[] {
 				target.getEquippedStack(EquipmentSlot.HEAD),
 				target.getEquippedStack(EquipmentSlot.CHEST),
@@ -417,44 +430,70 @@ public class TargetHudModule extends Module {
 				target.getEquippedStack(EquipmentSlot.FEET),
 				target.getMainHandStack()
 			};
-			float itemX = rightEdge - 5 * 13.0f;
-			float itemY = y + 18.0f;
-			for (ItemStack stack : gear) {
-				if (!stack.isEmpty()) {
-					ctx.getMatrices().pushMatrix();
-					ctx.getMatrices().translate(itemX, itemY);
-					ctx.getMatrices().scale(0.68f, 0.68f);
-					ctx.drawItem(stack, 0, 0);
-					ctx.getMatrices().popMatrix();
+			if (!compact) {
+				float itemX = rightEdge - 5 * 13.0f;
+				float itemY = y + 18.0f;
+				for (ItemStack stack : gear) {
+					if (!stack.isEmpty()) {
+						ctx.getMatrices().pushMatrix();
+						ctx.getMatrices().translate(itemX, itemY);
+						ctx.getMatrices().scale(0.68f, 0.68f);
+						ctx.drawItem(stack, 0, 0);
+						ctx.getMatrices().popMatrix();
+					}
+					itemX += 13.0f;
 				}
-				itemX += 13.0f;
+			} else {
+				int nonEmpty = 0;
+				for (ItemStack s : gear) if (!s.isEmpty()) nonEmpty++;
+				if (nonEmpty > 0) {
+					float trayW = Math.max(40.0f, nonEmpty * 11.5f + 10.0f);
+					float trayH = 14.5f;
+					float trayX = x + (width - trayW) * 0.5f;
+					float trayY = y + height + 3.0f;
+					Render2D.glassCard(ctx, trayX, trayY, trayW, trayH, 4.5f, bgTop, bgBot, borderCol, 0, 0.0f);
+					float itemX = trayX + 5.0f;
+					float itemY = trayY + 2.2f;
+					for (ItemStack stack : gear) {
+						if (!stack.isEmpty()) {
+							ctx.getMatrices().pushMatrix();
+							ctx.getMatrices().translate(itemX, itemY);
+							ctx.getMatrices().scale(0.58f, 0.58f);
+							ctx.drawItem(stack, 0, 0);
+							ctx.getMatrices().popMatrix();
+							itemX += 11.5f;
+						}
+					}
+				}
 			}
 		}
 
 		if (!rivalRing || !compact) {
-			float barY = y + height - (compact ? 14.0f : 15.0f);
-			float barH = compact ? 6.0f : 6.5f;
+			float barY = compact ? (y + height - 11.5f) : (y + height - 15.0f);
+			float barH = compact ? 3.8f : 6.0f;
 			float barR = barH * 0.5f;
+			float barW = compact && showHpText.isEnabled() ? Math.max(36.0f, infoW - 28.0f) : infoW;
 
-			Render2D.roundedRect(ctx, infoX, barY, infoW, barH, barR, ColorUtils.withAlpha(0xFF000000, Math.round(125 * alphaOpen)));
+			Render2D.roundedRect(ctx, infoX, barY, barW, barH, barR, ColorUtils.withAlpha(0xFF000000, Math.round(110 * alphaOpen)));
 
 			if (ghostHp > 0.01f) {
-				Render2D.roundedRect(ctx, infoX, barY, Math.max(barH, infoW * ghostHp), barH, barR, ColorUtils.withAlpha(0xFFFFFFFF, Math.round(115 * alphaOpen)));
+				Render2D.roundedRect(ctx, infoX, barY, Math.max(barH, barW * ghostHp), barH, barR, ColorUtils.withAlpha(0xFFFFFFFF, Math.round(95 * alphaOpen)));
 			}
 
 			if (smoothHp > 0.01f) {
-				float fillW = Math.max(barH, infoW * smoothHp);
+				float fillW = Math.max(barH, barW * smoothHp);
 				Render2D.roundedRectHorizontal(ctx, infoX, barY, fillW, barH, barR, hpC1, hpC2);
 
-				// Shimmer highlight traveling across HP bar
-				float shimmerCycle = (now % 1800L) / 1800.0f;
-				float shimmerW = Math.min(26.0f, fillW * 0.5f);
-				float shimmerX = infoX + (fillW - shimmerW) * shimmerCycle;
-				Render2D.roundedRectHorizontal(
-					ctx, shimmerX, barY + 0.5f, shimmerW, barH - 1.0f, barR,
-					ColorUtils.withAlpha(0xFFFFFFFF, 0),
-					ColorUtils.withAlpha(0xFFFFFFFF, Math.round(65 * alphaOpen))
-				);
+				if (!compact) {
+					float shimmerCycle = (now % 1800L) / 1800.0f;
+					float shimmerW = Math.min(26.0f, fillW * 0.5f);
+					float shimmerX = infoX + (fillW - shimmerW) * shimmerCycle;
+					Render2D.roundedRectHorizontal(
+						ctx, shimmerX, barY + 0.5f, shimmerW, barH - 1.0f, barR,
+						ColorUtils.withAlpha(0xFFFFFFFF, 0),
+						ColorUtils.withAlpha(0xFFFFFFFF, Math.round(65 * alphaOpen))
+					);
+				}
 
 				if (glow.isEnabled()) {
 					Render2D.glow(ctx, infoX, barY, fillW, barH, barR, 4.5f, ColorUtils.mulAlpha(hpC1, 0.28f));
@@ -462,7 +501,7 @@ public class TargetHudModule extends Module {
 			}
 
 			if (smoothAbs > 0.01f) {
-				float absW = Math.max(barH, infoW * smoothAbs);
+				float absW = Math.max(barH, barW * smoothAbs);
 				Render2D.roundedRectHorizontal(
 					ctx, infoX, barY, absW, barH * 0.55f, barR * 0.5f,
 					ColorUtils.withAlpha(0xFFFACC15, alphaOpen),

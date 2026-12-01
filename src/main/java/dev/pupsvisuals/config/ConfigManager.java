@@ -79,6 +79,7 @@ public class ConfigManager {
 		themeObj.addProperty("fontScale", themeManager.getFontScale());
 		themeObj.addProperty("textShadow", themeManager.isTextShadow());
 		themeObj.addProperty("wallpaperPreset", themeManager.getWallpaperPreset());
+		themeObj.addProperty("language", themeManager.getLanguage().code);
 		root.add("theme", themeObj);
 
 		JsonObject hudObj = new JsonObject();
@@ -153,6 +154,11 @@ public class ConfigManager {
 				if (t.has("fontScale")) themeManager.setFontScale(t.get("fontScale").getAsFloat());
 				if (t.has("textShadow")) themeManager.setTextShadow(t.get("textShadow").getAsBoolean());
 				if (t.has("wallpaperPreset")) themeManager.setWallpaperPreset(t.get("wallpaperPreset").getAsInt());
+				if (t.has("language")) {
+					themeManager.setLanguage("EN".equalsIgnoreCase(t.get("language").getAsString())
+						? dev.pupsvisuals.util.i18n.Lang.Language.EN
+						: dev.pupsvisuals.util.i18n.Lang.Language.RU);
+				}
 			}
 
 			if (root.has("hud") && root.get("hud").isJsonObject()) {

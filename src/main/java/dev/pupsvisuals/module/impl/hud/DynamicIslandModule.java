@@ -34,10 +34,12 @@ public class DynamicIslandModule extends Module {
 	private static final ItemStack WIND = new ItemStack(Items.WIND_CHARGE);
 
 	public final BooleanSetting showLogo = addSetting(new BooleanSetting("Логотип", "Показывать значок PupsVisuals в панели", true));
+	public final BooleanSetting showHead = addSetting(new BooleanSetting("Аватар игрока", "Показывать голову игрока в компактной панели", true));
+	public final BooleanSetting showUsername = addSetting(new BooleanSetting("Ник игрока", "Показывать ваш ник в верхней панели", true));
 	public final BooleanSetting showBrand = addSetting(new BooleanSetting("Название PupsVisuals", "Показывать текстовое название в панели", false));
-	public final BooleanSetting showTime = addSetting(new BooleanSetting("Часы", "Показывать текущее время", true));
+	public final BooleanSetting showTime = addSetting(new BooleanSetting("Часы", "Показывать текущее время", false));
 	public final BooleanSetting showFps = addSetting(new BooleanSetting("FPS", "Показывать счётчик FPS", true));
-	public final BooleanSetting showPing = addSetting(new BooleanSetting("Пинг", "Показывать пинг в мс", false));
+	public final BooleanSetting showPing = addSetting(new BooleanSetting("Пинг", "Показывать пинг в мс", true));
 	public final BooleanSetting showServer = addSetting(new BooleanSetting("Сервер", "Показывать адрес сервера", false));
 	public final BooleanSetting showMedia = addSetting(new BooleanSetting("Музыка", "Показывать трек из Windows Media", true));
 	public final BooleanSetting showAlbumArt = addSetting(new BooleanSetting("Обложка трека", "Отображать обложку альбома", true));
@@ -189,11 +191,15 @@ public class DynamicIslandModule extends Module {
 			targetH = 24.0f;
 		} else {
 			float contentW = 0.0f;
-			if (showLogo.isEnabled()) contentW += 20.0f;
-			if (showBrand.isEnabled()) contentW += FontRenderer2D.widthScaled("PupsVisuals", 0.78f, FontRenderer2D.Weight.BOLD) + 6.0f;
-			if (!cachedIdleMeta.isEmpty()) contentW += FontRenderer2D.widthScaled(cachedIdleMeta, 0.74f, FontRenderer2D.Weight.MEDIUM) + 6.0f;
-			targetW = Math.max(46.0f, contentW + 14.0f);
-			targetH = 22.0f;
+			if (showLogo.isEnabled()) contentW += 15.0f;
+			if (showHead.isEnabled() && mc.player != null) contentW += 14.0f;
+			if (showUsername.isEnabled() && mc.player != null) {
+				contentW += FontRenderer2D.widthScaled(mc.player.getName().getString(), 0.74f, FontRenderer2D.Weight.SEMIBOLD) + 7.0f;
+			}
+			if (showBrand.isEnabled()) contentW += FontRenderer2D.widthScaled("PupsVisuals", 0.74f, FontRenderer2D.Weight.BOLD) + 7.0f;
+			if (!cachedIdleMeta.isEmpty()) contentW += FontRenderer2D.widthScaled(cachedIdleMeta, 0.72f, FontRenderer2D.Weight.MEDIUM) + 4.0f;
+			targetW = Math.max(44.0f, contentW + 13.0f);
+			targetH = 18.5f;
 		}
 
 		widthAnim.setTarget(targetW);
@@ -263,7 +269,7 @@ public class DynamicIslandModule extends Module {
 			ctx.drawItem(cdItem, 0, 0);
 			ctx.getMatrices().popMatrix();
 
-			FontRenderer2D.drawScaled(ctx, "КД", drawX + 26.0f, y + 4.5f, 0.72f, theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
+			FontRenderer2D.drawScaled(ctx, dev.pupsvisuals.util.i18n.Lang.t("КД", "CD"), drawX + 26.0f, y + 4.5f, 0.72f, theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
 			String pct = Math.round(cdProg * 100.0f) + "%";
 			float pw = FontRenderer2D.widthScaled(pct, 0.70f, FontRenderer2D.Weight.BOLD);
 			FontRenderer2D.drawScaled(ctx, pct, drawX + curW - 11.0f - pw, y + 4.5f, 0.70f, c1, FontRenderer2D.Weight.BOLD, false);
@@ -296,23 +302,29 @@ public class DynamicIslandModule extends Module {
 		}
 
 		// Idle mode assembled cleanly from active parts
-		float cursor = drawX + 8.0f;
+		float cursor = drawX + 7.0f;
 		if (showLogo.isEnabled()) {
-			float logoSize = 16.0f;
-			Render2D.drawLogo(ctx, cursor, y + (curH - logoSize) * 0.5f, logoSize, 0xFFFFFFFF);
-			cursor += 20.0f;
+			float logoSize = 11.5f;
+			Render2D.drawLogo(ctx, cursor, y + (curH - logoSize) * 0.5f, logoSize, c1);
+			cursor += 15.0f;
 		}
-		float ty = y + (curH - FontRenderer2D.lineHeight(0.76f)) * 0.5f;
+		if (showHead.isEnabled() && mc.player != null) {
+			float headY = y + (curH - 11.0f) * 0.5f;
+			PlayerSkinDrawer.draw(ctx, mc.player.getSkin(), Math.round(cursor), Math.round(headY), 11, 0xFFFFFFFF);
+			cursor += 14.5f;
+		}
+		float ty = y + (curH - FontRenderer2D.lineHeight(0.72f)) * 0.5f;
+		if (showUsername.isEnabled() && mc.player != null) {
+			String uname = mc.player.getName().getString();
+			FontRenderer2D.drawScaled(ctx, uname, cursor, ty, 0.74f, theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
+			cursor += FontRenderer2D.widthScaled(uname, 0.74f, FontRenderer2D.Weight.SEMIBOLD) + 7.0f;
+		}
 		if (showBrand.isEnabled()) {
-			FontRenderer2D.drawScaled(ctx, "PupsVisuals", cursor, ty, 0.78f, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD, false);
-			cursor += FontRenderer2D.widthScaled("PupsVisuals", 0.78f, FontRenderer2D.Weight.BOLD) + 6.0f;
-			if (!cachedIdleMeta.isEmpty()) {
-				Render2D.roundedRect(ctx, cursor - 2.0f, y + 6.0f, 1.0f, curH - 12.0f, 0.5f, ColorUtils.withAlpha(theme.getTextMuted(), 80));
-				cursor += 4.0f;
-			}
+			FontRenderer2D.drawScaled(ctx, "PupsVisuals", cursor, ty, 0.74f, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD, false);
+			cursor += FontRenderer2D.widthScaled("PupsVisuals", 0.74f, FontRenderer2D.Weight.BOLD) + 7.0f;
 		}
 		if (!cachedIdleMeta.isEmpty()) {
-			FontRenderer2D.drawScaled(ctx, cachedIdleMeta, cursor, ty + 0.2f, 0.74f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM, false);
+			FontRenderer2D.drawScaled(ctx, cachedIdleMeta, cursor, ty + 0.1f, 0.72f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM, false);
 		}
 	}
 

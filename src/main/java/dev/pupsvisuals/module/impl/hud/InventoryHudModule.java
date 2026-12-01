@@ -42,7 +42,7 @@ public class InventoryHudModule extends Module {
 			7.0f
 		);
 
-		FontRenderer2D.drawGradient(ctx, "Inventory", x + pad + 1.0f, y + 3.2f, 0.68f, c1, c2, FontRenderer2D.Weight.BOLD, false);
+		FontRenderer2D.drawGradient(ctx, dev.pupsvisuals.util.i18n.Lang.tr("Inventory"), x + pad + 1.0f, y + 3.2f, 0.68f, c1, c2, FontRenderer2D.Weight.BOLD, false);
 
 		float startX = x + pad;
 		float startY = y + headerH;

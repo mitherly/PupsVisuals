@@ -65,7 +65,9 @@ public abstract class Module {
 		if (app != null && category != Category.THEME) {
 			app.getNotificationManager().push(
 				name,
-				enabled ? "Модуль включён" : "Модуль выключен",
+				enabled
+					? dev.pupsvisuals.util.i18n.Lang.t("Модуль включён", "Module enabled")
+					: dev.pupsvisuals.util.i18n.Lang.t("Модуль выключен", "Module disabled"),
 				enabled ? NotificationManager.Type.ENABLE : NotificationManager.Type.DISABLE,
 				1800L
 			);

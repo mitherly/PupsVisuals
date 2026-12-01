@@ -5,6 +5,8 @@ import dev.pupsvisuals.module.impl.hud.AutoScreenshotModule;
 import dev.pupsvisuals.module.impl.player.AspectRatioModule;
 import dev.pupsvisuals.module.impl.player.NoHurtCamModule;
 import dev.pupsvisuals.module.impl.player.ZoomModule;
+import dev.pupsvisuals.render.PostShaderRenderer;
+import dev.pupsvisuals.render.RenderStateBridge;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
@@ -35,10 +37,15 @@ public class GameRendererMixin {
 	private void pupsvisuals$getFov(Camera camera, float tickProgress, boolean changingFov, CallbackInfoReturnable<Float> cir) {
 		if (!changingFov) return;
 		PupsVisuals app = PupsVisuals.get();
-		if (app == null) return;
+		if (app == null) {
+			RenderStateBridge.latestFovDeg = cir.getReturnValue();
+			return;
+		}
 		ZoomModule zoom = app.getModuleManager().get(ZoomModule.class);
+		float fov = zoom != null ? zoom.applyFov(cir.getReturnValue()) : cir.getReturnValue();
+		RenderStateBridge.latestFovDeg = fov;
 		if (zoom != null) {
-			cir.setReturnValue(zoom.applyFov(cir.getReturnValue()));
+			cir.setReturnValue(fov);
 		}
 	}
 
@@ -65,6 +72,18 @@ public class GameRendererMixin {
 		if (tilt != null && tilt.isEnabled()) {
 			tilt.applyCameraRoll(matrices);
 		}
+	}
+
+	@Inject(
+		method = "render",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/render/WorldRenderer;drawEntityOutlinesFramebuffer()V",
+			shift = At.Shift.AFTER
+		)
+	)
+	private void pupsvisuals$worldPostProcess(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
+		PostShaderRenderer.applyWorldPost();
 	}
 
 	@Inject(method = "render", at = @At("TAIL"))

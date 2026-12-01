@@ -77,7 +77,9 @@ public class CustomDeathScreenModule extends Module {
 		Render2D.roundedRect(ctx, cx - 1.3f, emblemY - 5.5f, 2.6f, 11.0f, 1.3f, ColorUtils.withAlpha(0xFFFFFFFF, Math.round(240 * open)));
 		Render2D.roundedRect(ctx, cx - 5.5f, emblemY - 1.3f, 11.0f, 2.6f, 1.3f, ColorUtils.withAlpha(0xFFFFFFFF, Math.round(240 * open)));
 
-		String title = isHardcore ? "Игра окончена" : "Вы погибли";
+		String title = isHardcore
+			? dev.pupsvisuals.util.i18n.Lang.t("Игра окончена", "Game Over")
+			: dev.pupsvisuals.util.i18n.Lang.t("Вы погибли", "You Died");
 		float titleW = FontRenderer2D.widthScaled(title, 1.35f, FontRenderer2D.Weight.HERO);
 		FontRenderer2D.drawGradient(
 			ctx, title, cx - titleW * 0.5f, cardY + 56.0f,
@@ -115,12 +117,14 @@ public class CustomDeathScreenModule extends Module {
 			float waitFrac = Math.min(1.0f, ticksSinceDeath / 20.0f);
 			Render2D.roundedRect(ctx, rBtn[0] + 2.0f, rY + rBtn[3] - 3.0f, Math.max(4.0f, (rBtn[2] - 4.0f) * waitFrac), 2.0f, 1.0f, ColorUtils.withAlpha(0xFFF43F5E, Math.round(210 * open)));
 		}
-		String respawnTxt = isHardcore ? "Наблюдать" : (ready ? "Возродиться" : "Подождите...");
+		String respawnTxt = isHardcore
+			? dev.pupsvisuals.util.i18n.Lang.t("Наблюдать", "Spectate")
+			: (ready ? dev.pupsvisuals.util.i18n.Lang.t("Возродиться", "Respawn") : dev.pupsvisuals.util.i18n.Lang.t("Подождите...", "Wait..."));
 		FontRenderer2D.drawCentered(ctx, respawnTxt, rBtn[0] + rBtn[2] * 0.5f, rY + 8.5f, 0.80f, ColorUtils.withAlpha(0xFFFFFFFF, ready ? open : open * 0.65f), FontRenderer2D.Weight.BOLD, false);
 
 		int mBg = ColorUtils.withAlpha(0xFFFFFFFF, Math.round((hovMenu ? 54 : 26) * open));
 		Render2D.liquidGlassFill(ctx, mBtn[0], mY, mBtn[2], mBtn[3], 9.0f, mBg, mBg, mBg, mBg);
-		FontRenderer2D.drawCentered(ctx, "Главное меню", mBtn[0] + mBtn[2] * 0.5f, mY + 8.5f, 0.80f, ColorUtils.mulAlpha(theme.getTextPrimary(), ready ? open : open * 0.65f), FontRenderer2D.Weight.SEMIBOLD, false);
+		FontRenderer2D.drawCentered(ctx, dev.pupsvisuals.util.i18n.Lang.t("Главное меню", "Title Screen"), mBtn[0] + mBtn[2] * 0.5f, mY + 8.5f, 0.80f, ColorUtils.mulAlpha(theme.getTextPrimary(), ready ? open : open * 0.65f), FontRenderer2D.Weight.SEMIBOLD, false);
 	}
 
 	public boolean isRespawnClicked(double mx, double my, int sw, int sh, int ticksSinceDeath) {

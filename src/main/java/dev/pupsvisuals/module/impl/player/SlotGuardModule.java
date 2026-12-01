@@ -60,7 +60,8 @@ public class SlotGuardModule extends Module {
 			lastWarnMs = now;
 			PupsVisuals.get().getNotificationManager().push(
 				"SlotGuard",
-				"Выброс заблокирован" + (allowCtrlQ.isEnabled() ? " (Ctrl+Q чтобы скинуть)" : ""),
+				dev.pupsvisuals.util.i18n.Lang.t("Выброс заблокирован", "Drop blocked")
+					+ (allowCtrlQ.isEnabled() ? dev.pupsvisuals.util.i18n.Lang.t(" (Ctrl+Q чтобы скинуть)", " (Ctrl+Q to drop)") : ""),
 				NotificationManager.Type.INFO,
 				1500L
 			);
@@ -74,9 +75,9 @@ public class SlotGuardModule extends Module {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (mc.player == null) return;
 
-		alertedStr = checkBuff(mc, StatusEffects.STRENGTH, "Сила", alertedStr);
-		alertedSpd = checkBuff(mc, StatusEffects.SPEED, "Скорость", alertedSpd);
-		alertedFire = checkBuff(mc, StatusEffects.FIRE_RESISTANCE, "Огнестойкость", alertedFire);
+		alertedStr = checkBuff(mc, StatusEffects.STRENGTH, dev.pupsvisuals.util.i18n.Lang.t("Сила", "Strength"), alertedStr);
+		alertedSpd = checkBuff(mc, StatusEffects.SPEED, dev.pupsvisuals.util.i18n.Lang.t("Скорость", "Speed"), alertedSpd);
+		alertedFire = checkBuff(mc, StatusEffects.FIRE_RESISTANCE, dev.pupsvisuals.util.i18n.Lang.t("Огнестойкость", "Fire Resistance"), alertedFire);
 	}
 
 	private boolean checkBuff(MinecraftClient mc, RegistryEntry<StatusEffect> effect, String name, boolean alreadyAlerted) {
@@ -85,7 +86,12 @@ public class SlotGuardModule extends Module {
 		int ticks = inst.getDuration();
 		if (ticks > 0 && ticks <= 200) {
 			if (!alreadyAlerted) {
-				PupsVisuals.get().getNotificationManager().push("Бафф заканчивается", name + " (" + (ticks / 20) + "с)", NotificationManager.Type.INFO, 2000L);
+				PupsVisuals.get().getNotificationManager().push(
+					dev.pupsvisuals.util.i18n.Lang.t("Бафф заканчивается", "Buff fading"),
+					name + " (" + (ticks / 20) + dev.pupsvisuals.util.i18n.Lang.t("с)", "s)"),
+					NotificationManager.Type.INFO,
+					2000L
+				);
 				return true;
 			}
 			return true;

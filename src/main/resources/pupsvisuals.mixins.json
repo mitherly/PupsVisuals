@@ -5,6 +5,7 @@
 	"compatibilityLevel": "JAVA_21",
 	"client": [
 		"ArmorFeatureRendererMixin",
+		"BiomeMixin",
 		"BlockEntityRenderManagerMixin",
 		"BossBarHudMixin",
 		"CameraMixin",

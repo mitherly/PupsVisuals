@@ -4,7 +4,7 @@ import dev.pupsvisuals.PupsVisuals;
 import dev.pupsvisuals.config.ConfigManager;
 import dev.pupsvisuals.module.Category;
 import dev.pupsvisuals.module.Module;
-import dev.pupsvisuals.module.ModuleManager;
+import dev.pupsvisuals.module.impl.player.CosmeticsModule;
 import dev.pupsvisuals.module.impl.theme.ClickGuiModule;
 import dev.pupsvisuals.module.setting.BindSetting;
 import dev.pupsvisuals.module.setting.BooleanSetting;
@@ -17,99 +17,135 @@ import dev.pupsvisuals.render.FontRenderer2D;
 import dev.pupsvisuals.render.Render2D;
 import dev.pupsvisuals.ui.hud.HudEditorScreen;
 import dev.pupsvisuals.ui.notify.NotificationManager;
+import dev.pupsvisuals.util.KeyNames;
 import dev.pupsvisuals.util.anim.Animation;
 import dev.pupsvisuals.util.color.ColorUtils;
 import dev.pupsvisuals.util.color.ThemeManager;
+import dev.pupsvisuals.util.color.ThemePreset;
+import dev.pupsvisuals.util.i18n.Lang;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.PlayerSkinDrawer;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
 
-import java.text.SimpleDateFormat;
+import java.awt.Color;
 import java.util.ArrayList;
-import java.util.Date;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
 public class ClickGuiScreen extends Screen {
+	private enum DockPage {
+		MODULES,
+		THEMES,
+		CONFIGS,
+		UTILITIES
+	}
+
+	private record RectHit(float x, float y, float w, float h) {
+		boolean contains(double mx, double my) {
+			return mx >= x && mx <= x + w && my >= y && my <= y + h;
+		}
+	}
+
+	private record CategoryTabHit(Category category, RectHit rect) {}
+
+	private record ModuleCardHit(Module module, RectHit card, RectHit dots, RectHit toggle) {}
+
+	private record SettingHit(Setting<?> setting, float x, float y, float w, float h) {}
+
+	private record ActionHit(String id, RectHit rect, Runnable action) {}
+
 	private Category selectedCategory = Category.HUD;
-	private boolean configsTab = false;
-	private Module selectedModule = null;
+	private DockPage activePage = DockPage.MODULES;
+	private Module editingModule = null;
 
-	private String searchQuery = "";
+	private float winX, winY, winW, winH;
+	private float bodyX, bodyY, bodyW, bodyH;
+
+	private final Animation openAnim = new Animation(0.0, 16.0);
+	private float listScroll = 0.0f;
+	private float maxListScroll = 0.0f;
+	private float settingsScroll = 0.0f;
+	private float maxSettingsScroll = 0.0f;
+	private float subpageScroll = 0.0f;
+	private float maxSubpageScroll = 0.0f;
+
+	private boolean searchOpen = false;
 	private boolean searchFocused = false;
-
-	private String configNameInput = "";
-	private boolean configInputFocused = false;
+	private String searchQuery = "";
 
 	private Module bindingModule = null;
-	private BindSetting listeningBindSetting = null;
-	private StringSetting editingStringSetting = null;
+	private BindSetting bindingSetting = null;
 	private NumberSetting draggingSlider = null;
 	private float sliderTrackX = 0.0f;
 	private float sliderTrackW = 1.0f;
 
+	private StringSetting editingString = null;
 	private ColorSetting expandedColor = null;
-	private int colorDragChannel = 0; // 1 = SV box, 2 = Hue, 3 = Alpha
-	private float pickerBoxX, pickerBoxY, pickerBoxW, pickerBoxH;
-	private float hueBarY, alphaBarY;
+	private int colorDragChannel = 0; // 1 = sv box, 2 = hue strip, 3 = alpha strip
+	private float svBoxX, svBoxY, svBoxW, svBoxH;
+	private float hueBarX, hueBarW, alphaBarX, alphaBarW;
 
-	private float moduleScroll = 0.0f;
-	private float settingsScroll = 0.0f;
-	private float configScroll = 0.0f;
+	private boolean configInputFocused = false;
+	private String configNameInput = "";
+	private List<ConfigManager.ProfileMeta> cachedProfiles = new ArrayList<>();
+
+	private final List<CategoryTabHit> categoryHits = new ArrayList<>();
+	private final List<ModuleCardHit> moduleHits = new ArrayList<>();
+	private final List<SettingHit> settingHits = new ArrayList<>();
+	private final List<ActionHit> actionHits = new ArrayList<>();
+
+	private RectHit searchBtnHit = new RectHit(0, 0, 0, 0);
+	private RectHit searchFieldHit = new RectHit(0, 0, 0, 0);
+	private RectHit langBtnHit = new RectHit(0, 0, 0, 0);
+	private RectHit gearBtnHit = new RectHit(0, 0, 0, 0);
+	private RectHit avatarHit = new RectHit(0, 0, 0, 0);
+	private RectHit backBtnHit = new RectHit(0, 0, 0, 0);
+	private RectHit detailBindHit = new RectHit(0, 0, 0, 0);
+	private RectHit detailToggleHit = new RectHit(0, 0, 0, 0);
+	private RectHit configInputHit = new RectHit(0, 0, 0, 0);
+	private final RectHit[] dockHits = new RectHit[5];
 
 	private String hoverTooltip = null;
-	private List<ConfigManager.ProfileMeta> cachedProfiles = new ArrayList<>();
-	private long lastProfileRefreshMs = 0L;
-
-	private final Animation openAnim = new Animation(0.0, 18.0);
-	private float winX, winY, winW, winH;
 
 	public ClickGuiScreen() {
 		super(Text.literal("PupsVisuals"));
 		openAnim.setTarget(1.0);
-		dev.pupsvisuals.module.impl.player.CosmeticsModule cos =
-			PupsVisuals.get().getModuleManager().get(dev.pupsvisuals.module.impl.player.CosmeticsModule.class);
-		if (cos != null) cos.refreshCapes();
-		List<Module> initial = PupsVisuals.get().getModuleManager().getByCategory(selectedCategory);
-		if (!initial.isEmpty()) {
-			selectedModule = initial.get(0);
+		CosmeticsModule cosmetics = PupsVisuals.get().getModuleManager().get(CosmeticsModule.class);
+		if (cosmetics != null) {
+			cosmetics.refreshCapes();
 		}
 		refreshProfiles();
 	}
 
 	public void selectCategory(Category cat) {
-		this.configsTab = false;
+		if (cat == null) return;
 		this.selectedCategory = cat;
-		this.moduleScroll = 0.0f;
-		this.settingsScroll = 0.0f;
+		this.activePage = DockPage.MODULES;
+		this.editingModule = null;
 		this.expandedColor = null;
-		this.editingStringSetting = null;
-		List<Module> list = getFilteredModules();
-		this.selectedModule = list.isEmpty() ? null : list.get(0);
-	}
-
-	public void openConfigsTab() {
-		this.configsTab = true;
-		this.searchFocused = false;
-		this.editingStringSetting = null;
-		refreshProfiles();
+		this.listScroll = 0.0f;
 	}
 
 	private void refreshProfiles() {
 		cachedProfiles = PupsVisuals.get().getConfigManager().listProfileMeta();
-		lastProfileRefreshMs = System.currentTimeMillis();
 	}
 
 	@Override
 	public boolean shouldPause() {
 		return false;
+	}
+
+	@Override
+	public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+		// Rendered directly in render() to avoid 1.21.11 single-blur-per-frame conflicts
 	}
 
 	@Override
@@ -119,611 +155,946 @@ public class ClickGuiScreen extends Screen {
 	}
 
 	private void computeLayout() {
-		winW = Math.min(548.0f, Math.max(420.0f, width - 28.0f));
-		winH = Math.min(346.0f, Math.max(256.0f, height - 26.0f));
-		winX = (width - winW) * 0.5f;
-		winY = (height - winH) * 0.5f;
+		winW = Math.min(556.0f, Math.max(430.0f, width - 36.0f));
+		winH = Math.min(318.0f, Math.max(242.0f, height - 56.0f));
+		winX = Math.round((width - winW) * 0.5f);
+		winY = Math.round((height - winH) * 0.5f - 6.0f);
+
+		bodyX = winX + 14.0f;
+		bodyY = winY + 42.0f;
+		bodyW = winW - 28.0f;
+		bodyH = winH - 62.0f;
 	}
 
 	@Override
 	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
 		computeLayout();
+		categoryHits.clear();
+		moduleHits.clear();
+		settingHits.clear();
+		actionHits.clear();
 		hoverTooltip = null;
 
 		float animP = Math.max(0.25f, (float) openAnim.update());
 		ClickGuiModule guiMod = PupsVisuals.get().getModuleManager().get(ClickGuiModule.class);
-		boolean blur = guiMod != null && guiMod.blurBackground.isEnabled();
-		Render2D.roundedRect(ctx, 0, 0, width, height, 0, ColorUtils.rgba(6, 8, 16, Math.round((blur ? 165 : 115) * animP)));
+		boolean darkBlur = guiMod != null && guiMod.blurBackground.isEnabled();
+		Render2D.roundedRect(ctx, 0, 0, width, height, 0.0f,
+			ColorUtils.rgba(6, 7, 11, Math.round((darkBlur ? 165 : 108) * animP)));
 
 		ThemeManager theme = PupsVisuals.get().getThemeManager();
 		int c1 = theme.getAccent(0);
-		int c2 = theme.getAccent(22);
-		float radius = Math.min(16.0f, Math.max(8.0f, theme.getCornerRadius() + 2.0f));
+		int c2 = theme.getAccent(16);
+		float radius = Math.min(13.0f, Math.max(7.0f, theme.getCornerRadius() + 2.5f));
 
-		Render2D.glassCard(
-			ctx, winX, winY, winW, winH, radius,
-			ColorUtils.mulAlpha(theme.getSurfaceDark(), animP),
-			ColorUtils.mulAlpha(theme.getSurfaceCard(), animP),
-			ColorUtils.withAlpha(c1, Math.round(75 * animP)),
-			ColorUtils.withAlpha(c1, Math.round(28 * animP * theme.getGlowIntensity())),
-			9.0f
-		);
-
-		renderHeader(ctx, mouseX, mouseY, theme, c1, c2);
-		renderSidebar(ctx, mouseX, mouseY, theme, c1, c2);
-
-		if (configsTab) {
-			renderConfigsView(ctx, mouseX, mouseY, theme, c1, c2);
-		} else {
-			renderModulesColumn(ctx, mouseX, mouseY, theme, c1, c2);
-			renderSettingsInspector(ctx, mouseX, mouseY, theme, c1, c2);
+		float yOffset = (1.0f - animP) * 8.0f;
+		if (yOffset != 0.0f) {
+			winY += yOffset;
+			bodyY += yOffset;
 		}
 
-		renderFooterTooltip(ctx, theme, c1);
+		// Soft obsidian shadow + main panel
+		Render2D.glow(ctx, winX - 2.0f, winY - 2.0f, winW + 4.0f, winH + 4.0f, radius + 2.0f, 12.0f,
+			ColorUtils.rgba(0, 0, 0, 120));
+		int winBg = ColorUtils.withAlpha(theme.getSurfaceDark(),
+			Math.round(MathHelper.clamp(224.0f + theme.getPanelAlpha() * 24.0f, 200.0f, 248.0f) * animP));
+		Render2D.roundedRect(ctx, winX, winY, winW, winH, radius, winBg);
+		Render2D.roundedOutline(ctx, winX, winY, winW, winH, radius, 1.0f, 0x16FFFFFF);
 
-		if (draggingSlider != null) {
-			double norm = MathHelper.clamp((mouseX - sliderTrackX) / Math.max(1.0f, sliderTrackW), 0.0, 1.0);
-			draggingSlider.setFromNormalized(norm);
-			onSettingChanged();
+		// Subtle top ambient sheen
+		Render2D.roundedRect(ctx, winX + 1.0f, winY + 1.0f, winW - 2.0f, 38.0f, radius - 1.0f,
+			ColorUtils.rgba(255, 255, 255, 4));
+		Render2D.roundedRect(ctx, winX + 12.0f, winY + 38.0f, winW - 24.0f, 1.0f, 0.0f, 0x10FFFFFF);
+
+		renderHeader(ctx, mouseX, mouseY, theme, c1);
+
+		// Main scrollable viewport clipped inside panel
+		int scL = Math.round(bodyX);
+		int scT = Math.round(bodyY);
+		int scR = Math.round(bodyX + bodyW);
+		int scB = Math.round(bodyY + bodyH);
+		ctx.enableScissor(scL, scT, scR, scB);
+
+		switch (activePage) {
+			case MODULES -> {
+				if (editingModule == null) {
+					renderModulesGrid(ctx, mouseX, mouseY, theme, c1);
+				} else {
+					renderModuleSettings(ctx, mouseX, mouseY, theme, c1, c2);
+				}
+			}
+			case THEMES -> renderThemesPage(ctx, mouseX, mouseY, theme, c1, c2);
+			case CONFIGS -> renderConfigsPage(ctx, mouseX, mouseY, theme, c1, c2);
+			case UTILITIES -> renderUtilitiesPage(ctx, mouseX, mouseY, theme, c1, c2);
 		}
-		if (colorDragChannel != 0 && expandedColor != null) {
-			updateColorFromMouse(mouseX, mouseY);
+
+		ctx.disableScissor();
+
+		renderFloatingDock(ctx, mouseX, mouseY, theme, c1);
+
+		if (hoverTooltip != null && !hoverTooltip.isEmpty()) {
+			renderTooltip(ctx, mouseX, mouseY, hoverTooltip, theme);
 		}
 	}
 
-	private void renderHeader(DrawContext ctx, int mouseX, int mouseY, ThemeManager theme, int c1, int c2) {
+	private void renderHeader(DrawContext ctx, int mouseX, int mouseY, ThemeManager theme, int c1) {
 		float hy = winY + 10.0f;
-		Render2D.drawLogo(ctx, winX + 12.0f, hy + 1.0f, 20.0f, 0xFFFFFFFF);
-		FontRenderer2D.draw(ctx, "PupsVisuals", winX + 37.0f, hy + 2.0f, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD);
 
-		String prof = "Профиль: " + PupsVisuals.get().getActiveProfile();
-		float profW = FontRenderer2D.widthScaled(prof, 0.72f, FontRenderer2D.Weight.SEMIBOLD) + 12.0f;
-		Render2D.roundedRect(ctx, winX + 37.0f, hy + 14.0f, profW, 12.0f, 4.0f, ColorUtils.withAlpha(c1, 42));
-		FontRenderer2D.drawScaled(ctx, prof, winX + 43.0f, hy + 16.5f, c1, 0.72f, FontRenderer2D.Weight.SEMIBOLD);
+		// Left: clean glowing pulse logo icon
+		Render2D.drawLogo(ctx, winX + 14.0f, hy + 0.5f, 17.0f, c1);
 
-		// Search box
-		float searchW = 148.0f;
-		float searchX = winX + winW - searchW - 158.0f;
-		float searchY = hy + 2.0f;
-		float searchH = 20.0f;
-		boolean searchHover = inRect(mouseX, mouseY, searchX, searchY, searchW, searchH);
-		Render2D.roundedRect(ctx, searchX, searchY, searchW, searchH, 7.0f,
-			ColorUtils.withAlpha(theme.getSurfaceCard(), searchFocused ? 235 : (searchHover ? 200 : 155)));
-		Render2D.roundedOutline(ctx, searchX, searchY, searchW, searchH, 7.0f, 0.9f,
-			searchFocused ? c1 : ColorUtils.withAlpha(theme.getBorder(), 145));
-
-		String sDisplay = searchQuery.isEmpty() ? (searchFocused ? "|" : "Поиск модулей...") : searchQuery + (searchFocused && blink() ? "|" : "");
-		int sCol = searchQuery.isEmpty() && !searchFocused ? theme.getTextMuted() : theme.getTextPrimary();
-		FontRenderer2D.drawScaled(ctx, trimText(sDisplay, searchW - 24.0f, 0.8f), searchX + 8.0f, searchY + 6.0f, sCol, 0.8f, FontRenderer2D.Weight.MEDIUM);
-		if (!searchQuery.isEmpty()) {
-			FontRenderer2D.drawScaled(ctx, "×", searchX + searchW - 12.0f, searchY + 5.0f, theme.getTextMuted(), 0.95f, FontRenderer2D.Weight.BOLD);
-		}
-
-		// Quick actions top-right: Screenshots & HUD Editor
-		float hudBtnX = winX + winW - 84.0f;
-		float shotBtnX = hudBtnX - 66.0f;
-		drawHeaderButton(ctx, mouseX, mouseY, shotBtnX, searchY, 60.0f, searchH, "Скрины", false, theme, c1, c2);
-		drawHeaderButton(ctx, mouseX, mouseY, hudBtnX, searchY, 72.0f, searchH, "HUD Позиции", true, theme, c1, c2);
-
-		Render2D.roundedRect(ctx, winX + 12.0f, winY + 38.0f, winW - 24.0f, 1.0f, 0.5f, ColorUtils.withAlpha(theme.getBorder(), 95));
-	}
-
-	private void drawHeaderButton(DrawContext ctx, int mx, int my, float x, float y, float w, float h, String label, boolean accent, ThemeManager theme, int c1, int c2) {
-		boolean hover = inRect(mx, my, x, y, w, h);
-		if (accent) {
-			Render2D.roundedRectHorizontal(ctx, x, y, w, h, 7.0f,
-				hover ? ColorUtils.brighten(c1, 0.1f) : c1, hover ? ColorUtils.brighten(c2, 0.1f) : c2);
-			FontRenderer2D.drawCenteredScaled(ctx, label, x + w * 0.5f, y + 6.0f, 0xFFFFFFFF, 0.78f, FontRenderer2D.Weight.BOLD);
-		} else {
-			Render2D.roundedRect(ctx, x, y, w, h, 7.0f, ColorUtils.withAlpha(theme.getSurfaceCard(), hover ? 235 : 165));
-			Render2D.roundedOutline(ctx, x, y, w, h, 7.0f, 0.8f, hover ? c1 : ColorUtils.withAlpha(theme.getBorder(), 140));
-			FontRenderer2D.drawCenteredScaled(ctx, label, x + w * 0.5f, y + 6.0f, theme.getTextPrimary(), 0.78f, FontRenderer2D.Weight.SEMIBOLD);
-		}
-	}
-
-	private void renderSidebar(DrawContext ctx, int mouseX, int mouseY, ThemeManager theme, int c1, int c2) {
-		float sbX = winX + 12.0f;
-		float sbY = winY + 46.0f;
-		float sbW = 114.0f;
-		float sbH = winH - 72.0f;
-
-		Render2D.roundedRect(ctx, sbX, sbY, sbW, sbH, 10.0f, ColorUtils.withAlpha(theme.getSurfaceDark(), 165));
-		Render2D.roundedOutline(ctx, sbX, sbY, sbW, sbH, 10.0f, 0.7f, ColorUtils.withAlpha(theme.getBorder(), 95));
-
-		ModuleManager mm = PupsVisuals.get().getModuleManager();
+		// Horizontal Category Tabs (Visuals-like sleek inline text tabs)
+		float tabX = winX + 41.0f;
 		Category[] cats = Category.values();
 		for (int i = 0; i < cats.length; i++) {
 			Category cat = cats[i];
-			float cy = sbY + 6.0f + i * 28.0f;
-			boolean active = !configsTab && searchQuery.isEmpty() && cat == selectedCategory;
-			boolean hover = inRect(mouseX, mouseY, sbX + 5.0f, cy, sbW - 10.0f, 24.0f);
+			String label = cat.title;
+			float textW = FontRenderer2D.widthScaled(label, 0.82f, FontRenderer2D.Weight.SEMIBOLD);
+			RectHit hit = new RectHit(tabX - 4.0f, winY + 7.0f, textW + 8.0f, 24.0f);
+			categoryHits.add(new CategoryTabHit(cat, hit));
+
+			boolean active = activePage == DockPage.MODULES && cat == selectedCategory && editingModule == null;
+			boolean hovered = hit.contains(mouseX, mouseY);
+			int textCol = active
+				? theme.getTextPrimary()
+				: (hovered ? 0xFFC2C6DA : 0xFF6B6F85);
+
+			FontRenderer2D.drawScaled(ctx, label, tabX, hy + 5.0f, textCol, 0.82f,
+				active ? FontRenderer2D.Weight.SEMIBOLD : FontRenderer2D.Weight.MEDIUM);
 
 			if (active) {
-				Render2D.roundedRectHorizontal(ctx, sbX + 5.0f, cy, sbW - 10.0f, 24.0f, 7.0f,
-					ColorUtils.withAlpha(c1, 80), ColorUtils.withAlpha(c2, 55));
-				Render2D.roundedOutline(ctx, sbX + 5.0f, cy, sbW - 10.0f, 24.0f, 7.0f, 0.9f, ColorUtils.withAlpha(c1, 185));
-				Render2D.roundedRectVertical(ctx, sbX + 7.5f, cy + 5.0f, 2.2f, 14.0f, 1.1f, c1, c2);
-			} else if (hover) {
-				Render2D.roundedRect(ctx, sbX + 5.0f, cy, sbW - 10.0f, 24.0f, 7.0f, ColorUtils.withAlpha(theme.getSurfaceCard(), 160));
+				Render2D.roundedRect(ctx, tabX, winY + 37.0f, textW, 1.5f, 0.75f, c1);
 			}
 
-			Render2D.circle(ctx, sbX + 14.0f, cy + 12.0f, active ? 2.8f : 2.0f, active ? c1 : theme.getTextMuted());
-			FontRenderer2D.drawScaled(ctx, cat.title, sbX + 23.0f, cy + 7.5f, active ? 0xFFFFFFFF : theme.getTextPrimary(), 0.82f, FontRenderer2D.Weight.SEMIBOLD);
-
-			List<Module> byCat = mm.getByCategory(cat);
-			long enabledCnt = byCat.stream().filter(Module::isEnabled).count();
-			String cntStr = enabledCnt + "/" + byCat.size();
-			float cw = FontRenderer2D.widthScaled(cntStr, 0.68f, FontRenderer2D.Weight.MEDIUM);
-			FontRenderer2D.drawScaled(ctx, cntStr, sbX + sbW - 10.0f - cw, cy + 8.5f, active ? theme.getTextPrimary() : theme.getTextMuted(), 0.68f, FontRenderer2D.Weight.MEDIUM);
+			tabX += textW + 13.0f;
+			if (i < cats.length - 1) {
+				Render2D.roundedRect(ctx, tabX - 7.0f, hy + 5.5f, 1.0f, 8.0f, 0.5f, 0x16FFFFFF);
+			}
 		}
 
-		// Quick preset strip + Configs button at bottom of sidebar
-		float cfgBtnY = sbY + sbH - 29.0f;
-		boolean cfgHover = inRect(mouseX, mouseY, sbX + 5.0f, cfgBtnY, sbW - 10.0f, 24.0f);
-		if (configsTab) {
-			Render2D.roundedRectHorizontal(ctx, sbX + 5.0f, cfgBtnY, sbW - 10.0f, 24.0f, 7.0f, c1, c2);
-			FontRenderer2D.drawCenteredScaled(ctx, "Конфиги (" + cachedProfiles.size() + ")", sbX + sbW * 0.5f, cfgBtnY + 8.0f, 0xFFFFFFFF, 0.8f, FontRenderer2D.Weight.BOLD);
+		// Right controls: search | gear | avatar
+		float rightEdge = winX + winW - 14.0f;
+		float avSize = 18.0f;
+		float avX = rightEdge - avSize;
+		float avY = winY + 10.0f;
+		avatarHit = new RectHit(avX - 2.0f, avY - 2.0f, avSize + 4.0f, avSize + 4.0f);
+
+		Render2D.circle(ctx, avX + avSize * 0.5f, avY + avSize * 0.5f, avSize * 0.5f + 1.0f, 0xFF202230);
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc.player != null) {
+			PlayerSkinDrawer.draw(ctx, mc.player.getSkin(), Math.round(avX + 1.0f), Math.round(avY + 1.0f), Math.round(avSize - 2.0f), 0xFFFFFFFF);
 		} else {
-			Render2D.roundedRect(ctx, sbX + 5.0f, cfgBtnY, sbW - 10.0f, 24.0f, 7.0f, ColorUtils.withAlpha(theme.getSurfaceCard(), cfgHover ? 230 : 155));
-			Render2D.roundedOutline(ctx, sbX + 5.0f, cfgBtnY, sbW - 10.0f, 24.0f, 7.0f, 0.8f, ColorUtils.withAlpha(c1, cfgHover ? 190 : 95));
-			FontRenderer2D.drawCenteredScaled(ctx, "Конфиги (" + cachedProfiles.size() + ")", sbX + sbW * 0.5f, cfgBtnY + 8.0f, theme.getTextPrimary(), 0.8f, FontRenderer2D.Weight.SEMIBOLD);
+			Render2D.circle(ctx, avX + avSize * 0.5f, avY + avSize * 0.5f, 8.0f, ColorUtils.withAlpha(c1, 80));
+			FontRenderer2D.drawCenteredScaled(ctx, "P", avX + avSize * 0.5f, avY + 4.5f, 0xFFFFFFFF, 0.72f, FontRenderer2D.Weight.BOLD);
+		}
+		// Subtle online green status dot
+		Render2D.circle(ctx, avX + avSize - 1.5f, avY + avSize - 1.5f, 3.0f, 0xFF101016);
+		Render2D.circle(ctx, avX + avSize - 1.5f, avY + avSize - 1.5f, 2.0f, 0xFF22C55E);
+
+		if (avatarHit.contains(mouseX, mouseY) && mc.player != null) {
+			hoverTooltip = mc.player.getName().getString() + " • " + Lang.t("Профиль: ", "Profile: ") + PupsVisuals.get().getActiveProfile();
 		}
 
-		// 4 quick preset pills (2x2 grid) directly above Configs button
-		float qpY1 = cfgBtnY - 39.0f;
-		float qpY2 = cfgBtnY - 20.0f;
-		String[] quicks = {"default", "white", "pvp", "chill"};
-		String[] qLabels = {"Default", "White", "PvP", "Chill"};
-		float qw = (sbW - 13.0f) * 0.5f;
-		String activeProf = PupsVisuals.get().getActiveProfile();
-		for (int i = 0; i < 4; i++) {
-			float qx = sbX + 5.0f + (i % 2) * (qw + 3.0f);
-			float qy = (i < 2) ? qpY1 : qpY2;
-			boolean cur = quicks[i].equalsIgnoreCase(activeProf);
-			boolean qh = inRect(mouseX, mouseY, qx, qy, qw, 16.5f);
-			Render2D.roundedRect(ctx, qx, qy, qw, 16.5f, 5.0f,
-				cur ? ColorUtils.withAlpha(c1, 130) : ColorUtils.withAlpha(theme.getSurfaceCard(), qh ? 210 : 120));
-			if (cur) Render2D.roundedOutline(ctx, qx, qy, qw, 16.5f, 5.0f, 0.8f, c1);
-			FontRenderer2D.drawCenteredScaled(ctx, qLabels[i], qx + qw * 0.5f, qy + 4.8f, cur ? 0xFFFFFFFF : theme.getTextMuted(), 0.7f, FontRenderer2D.Weight.BOLD);
+		// Vertical hairline divider before icons
+		float divX = avX - 9.0f;
+		Render2D.roundedRect(ctx, divX, hy + 4.0f, 1.0f, 10.0f, 0.5f, 0x16FFFFFF);
+
+		// Gear button
+		float gearX = divX - 24.0f;
+		float gearY = winY + 9.0f;
+		gearBtnHit = new RectHit(gearX, gearY, 20.0f, 20.0f);
+		boolean gearHover = gearBtnHit.contains(mouseX, mouseY) || activePage == DockPage.UTILITIES;
+		if (gearHover) {
+			Render2D.roundedRect(ctx, gearX, gearY, 20.0f, 20.0f, 5.0f, 0x12FFFFFF);
 		}
-		FontRenderer2D.drawScaled(ctx, "Быстрые профили:", sbX + 6.0f, qpY1 - 10.0f, theme.getTextMuted(), 0.68f, FontRenderer2D.Weight.MEDIUM);
-	}
+		drawGearIcon(ctx, gearX + 10.0f, gearY + 10.0f, 4.3f, gearHover ? 0xFFE6E8F2 : 0xFF7B7F95);
 
-	private void renderModulesColumn(DrawContext ctx, int mouseX, int mouseY, ThemeManager theme, int c1, int c2) {
-		float mx = winX + 134.0f;
-		float my = winY + 46.0f;
-		float mw = 188.0f;
-		float mh = winH - 72.0f;
+		// Search button
+		float searchX = gearX - 24.0f;
+		float searchY = winY + 9.0f;
+		searchBtnHit = new RectHit(searchX, searchY, 20.0f, 20.0f);
+		boolean sHover = searchBtnHit.contains(mouseX, mouseY) || searchOpen;
+		if (sHover) {
+			Render2D.roundedRect(ctx, searchX, searchY, 20.0f, 20.0f, 5.0f, 0x12FFFFFF);
+		}
+		drawSearchIcon(ctx, searchX + 9.0f, searchY + 9.0f, sHover ? 0xFFE6E8F2 : 0xFF7B7F95);
 
-		Render2D.roundedRect(ctx, mx, my, mw, mh, 10.0f, ColorUtils.withAlpha(theme.getSurfaceDark(), 165));
-		Render2D.roundedOutline(ctx, mx, my, mw, mh, 10.0f, 0.7f, ColorUtils.withAlpha(theme.getBorder(), 95));
-
-		List<Module> list = getFilteredModules();
-		if (list.isEmpty()) {
-			FontRenderer2D.drawCentered(ctx, "Модули не найдены", mx + mw * 0.5f, my + mh * 0.5f - 4.0f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM);
-			return;
+		// Language switcher pill (RU / EN)
+		float langW = 24.0f;
+		float langX = searchX - langW - 4.0f;
+		float langY = winY + 10.0f;
+		langBtnHit = new RectHit(langX, langY, langW, 18.0f);
+		boolean langHover = langBtnHit.contains(mouseX, mouseY);
+		Render2D.roundedRect(ctx, langX, langY, langW, 18.0f, 5.0f, langHover ? 0xFF232536 : 0xFF191B27);
+		Render2D.roundedOutline(ctx, langX, langY, langW, 18.0f, 5.0f, 1.0f,
+			langHover ? ColorUtils.withAlpha(c1, 145) : 0x18FFFFFF);
+		FontRenderer2D.drawCenteredScaled(ctx, Lang.get().code, langX + langW * 0.5f, langY + 5.5f,
+			langHover ? 0xFFFFFFFF : 0xFFC5C9DB, 0.68f, FontRenderer2D.Weight.BOLD);
+		if (langHover) {
+			hoverTooltip = Lang.t("Переключить язык (RU / EN)", "Switch language (RU / EN)");
 		}
 
-		float cardH = 38.0f;
-		float maxScroll = Math.max(0.0f, list.size() * cardH - (mh - 10.0f));
-		moduleScroll = MathHelper.clamp(moduleScroll, 0.0f, maxScroll);
+		// Expandable inline search field (only drawn cleanly when open or non-empty)
+		if (searchOpen || !searchQuery.isEmpty()) {
+			float maxFieldW = Math.max(54.0f, langX - (tabX + 4.0f));
+			float fieldW = Math.min(106.0f, maxFieldW);
+			if (fieldW >= 54.0f) {
+				float fx = langX - fieldW - 5.0f;
+				float fy = winY + 9.5f;
+				searchFieldHit = new RectHit(fx, fy, fieldW, 19.0f);
+				Render2D.roundedRect(ctx, fx, fy, fieldW, 19.0f, 5.5f, 0xFF171823);
+				Render2D.roundedOutline(ctx, fx, fy, fieldW, 19.0f, 5.5f, 1.0f,
+					searchFocused ? ColorUtils.withAlpha(c1, 165) : 0x20FFFFFF);
 
-		ctx.enableScissor(Math.round(mx + 2.0f), Math.round(my + 3.0f), Math.round(mx + mw - 2.0f), Math.round(my + mh - 3.0f));
-		for (int i = 0; i < list.size(); i++) {
-			Module m = list.get(i);
-			float cy = my + 5.0f + i * cardH - moduleScroll;
-			if (cy + cardH < my || cy > my + mh) continue;
-
-			m.updateToggleProgress();
-			float tp = m.getToggleProgress();
-			boolean selected = m == selectedModule;
-			boolean hover = inRect(mouseX, mouseY, mx + 5.0f, cy, mw - 12.0f, cardH - 4.0f);
-			if (hover) {
-				hoverTooltip = m.getDescription();
+				String show = searchQuery.isEmpty()
+					? (searchFocused ? "|" : Lang.t("Поиск...", "Search..."))
+					: searchQuery + (searchFocused && blink() ? "|" : "");
+				int col = searchQuery.isEmpty() && !searchFocused ? 0xFF6B6F85 : theme.getTextPrimary();
+				FontRenderer2D.drawScaled(ctx, trimText(show, fieldW - 10.0f, 0.74f), fx + 6.0f, fy + 6.0f,
+					col, 0.74f, FontRenderer2D.Weight.MEDIUM);
+			} else {
+				searchFieldHit = new RectHit(0, 0, 0, 0);
 			}
-
-			int cardBg = selected
-				? ColorUtils.withAlpha(c1, 48)
-				: ColorUtils.withAlpha(theme.getSurfaceCard(), hover ? 225 : 155);
-			Render2D.roundedRect(ctx, mx + 5.0f, cy, mw - 12.0f, cardH - 4.0f, 8.0f, cardBg);
-			Render2D.roundedOutline(ctx, mx + 5.0f, cy, mw - 12.0f, cardH - 4.0f, 8.0f, 0.8f,
-				selected ? c1 : (tp > 0.1f ? ColorUtils.withAlpha(c1, Math.round(115 * tp)) : ColorUtils.withAlpha(theme.getBorder(), 95)));
-
-			if (tp > 0.04f) {
-				Render2D.roundedRectVertical(ctx, mx + 7.5f, cy + 7.0f, 2.2f, cardH - 18.0f, 1.1f,
-					ColorUtils.withAlpha(c1, Math.round(255 * tp)), ColorUtils.withAlpha(c2, Math.round(255 * tp)));
-			}
-
-			FontRenderer2D.drawScaled(ctx, trimText(m.getName(), 108.0f, 0.88f), mx + 14.0f, cy + 6.5f,
-				m.isEnabled() || selected ? theme.getTextPrimary() : theme.getTextMuted(), 0.88f, FontRenderer2D.Weight.SEMIBOLD);
-
-			String sub = m.getSettings().isEmpty() ? "Без настроек" : ("Настроек: " + m.getSettings().size());
-			FontRenderer2D.drawScaled(ctx, sub, mx + 14.0f, cy + 19.0f, theme.getTextMuted(), 0.7f, FontRenderer2D.Weight.MEDIUM);
-
-			// Bind chip
-			String bindTxt = bindingModule == m ? "[...]" : (m.getKeyCode() >= 0 ? "[" + keyName(m.getKeyCode()) + "]" : "[Бинд]");
-			float bw = FontRenderer2D.widthScaled(bindTxt, 0.68f, FontRenderer2D.Weight.MEDIUM) + 6.0f;
-			float bx = mx + mw - 42.0f - bw;
-			boolean bindActive = bindingModule == m || m.getKeyCode() >= 0;
-			FontRenderer2D.drawScaled(ctx, bindTxt, bx + 3.0f, cy + 19.0f,
-				bindingModule == m ? c1 : (bindActive ? theme.getTextPrimary() : ColorUtils.withAlpha(theme.getTextMuted(), 150)),
-				0.68f, FontRenderer2D.Weight.MEDIUM);
-
-			// iOS toggle switch
-			float swX = mx + mw - 38.0f;
-			float swY = cy + 10.0f;
-			drawSwitch(ctx, swX, swY, tp, c1, c2, theme);
-		}
-		ctx.disableScissor();
-
-		if (maxScroll > 1.0f) {
-			drawScrollbar(ctx, mx + mw - 4.0f, my + 6.0f, mh - 12.0f, moduleScroll, maxScroll, list.size() * cardH, c1);
+		} else {
+			searchFieldHit = new RectHit(0, 0, 0, 0);
 		}
 	}
 
-	private void renderSettingsInspector(DrawContext ctx, int mouseX, int mouseY, ThemeManager theme, int c1, int c2) {
-		float ix = winX + 330.0f;
-		float iy = winY + 46.0f;
-		float iw = winX + winW - 12.0f - ix;
-		float ih = winH - 72.0f;
-
-		Render2D.roundedRect(ctx, ix, iy, iw, ih, 10.0f, ColorUtils.withAlpha(theme.getSurfaceDark(), 165));
-		Render2D.roundedOutline(ctx, ix, iy, iw, ih, 10.0f, 0.7f, ColorUtils.withAlpha(theme.getBorder(), 95));
-
-		if (selectedModule == null) {
-			FontRenderer2D.drawCentered(ctx, "Выберите модуль слева", ix + iw * 0.5f, iy + ih * 0.5f - 4.0f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM);
+	private void renderModulesGrid(DrawContext ctx, int mouseX, int mouseY, ThemeManager theme, int c1) {
+		List<Module> modules = getFilteredModules();
+		if (modules.isEmpty()) {
+			FontRenderer2D.drawCenteredScaled(ctx,
+				searchQuery.isEmpty() ? Lang.t("Нет модулей", "No modules") : Lang.t("Ничего не найдено", "Nothing found"),
+				bodyX + bodyW * 0.5f, bodyY + bodyH * 0.42f, 0xFF6E7287, 0.85f, FontRenderer2D.Weight.MEDIUM);
+			maxListScroll = 0.0f;
 			return;
 		}
 
-		// Module summary header inside Inspector
-		Render2D.roundedRect(ctx, ix + 7.0f, iy + 6.0f, iw - 14.0f, 44.0f, 8.0f, ColorUtils.withAlpha(theme.getSurfaceCard(), 175));
-		FontRenderer2D.draw(ctx, trimText(selectedModule.getName(), iw - 82.0f, 1.0f), ix + 14.0f, iy + 12.0f, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD);
+		float colGap = 10.0f;
+		float rowGap = 6.0f;
+		float colW = (bodyW - colGap) * 0.5f;
+		float cardH = 29.0f;
 
-		boolean en = selectedModule.isEnabled();
-		String statusTxt = en ? "ВКЛ" : "ВЫКЛ";
-		float pillW = 36.0f;
-		float pillX = ix + iw - pillW - 13.0f;
-		Render2D.roundedRectHorizontal(ctx, pillX, iy + 10.0f, pillW, 14.0f, 6.0f,
-			en ? c1 : ColorUtils.withAlpha(theme.getSurfaceDark(), 220),
-			en ? c2 : ColorUtils.withAlpha(theme.getSurfaceDark(), 220));
-		FontRenderer2D.drawCenteredScaled(ctx, statusTxt, pillX + pillW * 0.5f, iy + 13.2f, en ? 0xFFFFFFFF : theme.getTextMuted(), 0.72f, FontRenderer2D.Weight.BOLD);
+		int rows = (modules.size() + 1) / 2;
+		float totalH = rows * cardH + Math.max(0, rows - 1) * rowGap + 4.0f;
+		maxListScroll = Math.max(0.0f, totalH - bodyH);
+		listScroll = MathHelper.clamp(listScroll, 0.0f, maxListScroll);
 
-		List<String> descLines = wrapText(selectedModule.getDescription(), iw - 28.0f, 0.74f, 2);
-		for (int i = 0; i < descLines.size(); i++) {
-			FontRenderer2D.drawScaled(ctx, descLines.get(i), ix + 14.0f, iy + 26.0f + i * 9.5f, theme.getTextMuted(), 0.74f, FontRenderer2D.Weight.MEDIUM);
+		boolean mouseInViewport = mouseX >= bodyX && mouseX <= bodyX + bodyW && mouseY >= bodyY && mouseY <= bodyY + bodyH;
+
+		for (int i = 0; i < modules.size(); i++) {
+			Module m = modules.get(i);
+			int col = i & 1;
+			int row = i >> 1;
+
+			float cx = bodyX + col * (colW + colGap);
+			float cy = bodyY + row * (cardH + rowGap) - listScroll;
+
+			if (cy + cardH < bodyY - 2.0f || cy > bodyY + bodyH + 2.0f) {
+				continue;
+			}
+
+			RectHit cardHit = new RectHit(cx, cy, colW, cardH);
+			RectHit dotsHit = new RectHit(cx + colW - 55.0f, cy + 2.0f, 18.0f, cardH - 4.0f);
+			float tw = 24.0f;
+			float th = 12.5f;
+			float tx = cx + colW - tw - 10.0f;
+			float ty = cy + (cardH - th) * 0.5f;
+			RectHit toggleHit = new RectHit(tx - 3.0f, cy + 2.0f, tw + 6.0f, cardH - 4.0f);
+
+			moduleHits.add(new ModuleCardHit(m, cardHit, dotsHit, toggleHit));
+
+			boolean hovered = mouseInViewport && cardHit.contains(mouseX, mouseY);
+			boolean dotsHover = mouseInViewport && dotsHit.contains(mouseX, mouseY);
+			float anim = m.updateToggleProgress();
+
+			int offBg = hovered ? ColorUtils.rgba(27, 28, 39, 215) : ColorUtils.withAlpha(theme.getSurfaceCard(), 185);
+			int onBg = ColorUtils.lerp(offBg, ColorUtils.withAlpha(c1, 245), hovered ? 0.08f : 0.05f);
+			int bg = ColorUtils.lerp(offBg, onBg, anim);
+
+			int border = ColorUtils.lerp(
+				hovered ? 0x18FFFFFF : 0x0DFFFFFF,
+				ColorUtils.withAlpha(c1, 90),
+				anim * 0.40f
+			);
+
+			float cardR = Math.min(8.0f, Math.max(5.0f, theme.getCornerRadius() - 0.5f));
+			Render2D.roundedRect(ctx, cx, cy, colW, cardH, cardR, bg);
+			Render2D.roundedOutline(ctx, cx, cy, colW, cardH, cardR, 1.0f, border);
+
+			// Name / bind prompt
+			String label = (bindingModule == m) ? Lang.t("Нажмите клавишу...", "Press key...") : m.getName();
+			int labelCol = (bindingModule == m)
+				? c1
+				: ColorUtils.lerp(hovered ? 0xFF9EA2BA : 0xFF6B6F85, 0xFFF3F4F8, anim);
+			float maxNameW = colW - 72.0f;
+			FontRenderer2D.drawScaled(ctx, trimText(label, maxNameW, 0.82f), cx + 11.0f, cy + 10.0f,
+				labelCol, 0.82f, FontRenderer2D.Weight.SEMIBOLD);
+
+			// Bind chip next to title if bound
+			if (bindingModule != m && m.getKeyCode() > 0) {
+				float nameW = FontRenderer2D.widthScaled(trimText(label, maxNameW, 0.82f), 0.82f, FontRenderer2D.Weight.SEMIBOLD);
+				String keyStr = KeyNames.getKeyName(m.getKeyCode());
+				float kw = FontRenderer2D.widthScaled(keyStr, 0.60f, FontRenderer2D.Weight.BOLD) + 6.0f;
+				if (nameW + kw + 14.0f < maxNameW) {
+					float kx = cx + 11.0f + nameW + 6.0f;
+					Render2D.roundedRect(ctx, kx, cy + 9.0f, kw, 11.0f, 3.0f, ColorUtils.withAlpha(c1, 36));
+					FontRenderer2D.drawCenteredScaled(ctx, keyStr, kx + kw * 0.5f, cy + 11.2f,
+						ColorUtils.brighten(c1, 0.4f), 0.60f, FontRenderer2D.Weight.BOLD);
+				}
+			}
+
+			// ••• Three dots button
+			int dotsCol = dotsHover
+				? 0xFFFFFFFF
+				: (anim > 0.35f ? 0xFFD0D3E2 : 0xFF56596C);
+			float dcx = cx + colW - 46.0f;
+			float dcy = cy + cardH * 0.5f;
+			for (int d = -1; d <= 1; d++) {
+				Render2D.circle(ctx, dcx + d * 3.6f, dcy, 1.05f, dotsCol);
+			}
+
+			// Compact pill switch
+			drawSwitch(ctx, tx, ty, tw, th, anim, c1);
+
+			if (hovered && dotsHover) {
+				hoverTooltip = m.getSettings().isEmpty()
+					? Lang.tr(m.getDescription()) + Lang.t(" (Настройка бинда)", " (Keybind settings)")
+					: Lang.t("Настройки: ", "Settings: ") + m.getName();
+			} else if (hovered && !m.getDescription().isEmpty()) {
+				hoverTooltip = Lang.tr(m.getDescription());
+			}
+		}
+	}
+
+	private void renderModuleSettings(DrawContext ctx, int mouseX, int mouseY, ThemeManager theme, int c1, int c2) {
+		Module m = editingModule;
+		if (m == null) return;
+
+		// Top bar inside settings page
+		backBtnHit = new RectHit(bodyX, bodyY, 64.0f, 22.0f);
+		boolean backHover = backBtnHit.contains(mouseX, mouseY);
+		Render2D.roundedRect(ctx, backBtnHit.x, backBtnHit.y, backBtnHit.w, backBtnHit.h, 6.0f,
+			backHover ? 0xFF222434 : 0xFF191A26);
+		Render2D.roundedOutline(ctx, backBtnHit.x, backBtnHit.y, backBtnHit.w, backBtnHit.h, 6.0f, 1.0f, 0x18FFFFFF);
+		drawBackArrowIcon(ctx, backBtnHit.x + 12.0f, backBtnHit.y + 11.0f, backHover ? 0xFFFFFFFF : 0xFFB8BCD0);
+		FontRenderer2D.drawScaled(ctx, Lang.t("Назад", "Back"), backBtnHit.x + 21.0f, backBtnHit.y + 6.5f,
+			backHover ? 0xFFFFFFFF : 0xFFC5C9DB, 0.78f, FontRenderer2D.Weight.SEMIBOLD);
+
+		FontRenderer2D.drawScaled(ctx, m.getName(), bodyX + 74.0f, bodyY + 3.0f,
+			theme.getTextPrimary(), 0.90f, FontRenderer2D.Weight.BOLD);
+		FontRenderer2D.drawScaled(ctx, trimText(Lang.tr(m.getDescription()), bodyW - 220.0f, 0.70f), bodyX + 74.0f, bodyY + 14.5f,
+			0xFF7B7F95, 0.70f, FontRenderer2D.Weight.MEDIUM);
+
+		// Right controls in settings header: bind button + enable switch
+		float swW = 26.0f;
+		float swH = 13.5f;
+		float swX = bodyX + bodyW - swW - 2.0f;
+		float swY = bodyY + 4.0f;
+		detailToggleHit = new RectHit(swX - 2.0f, bodyY, swW + 4.0f, 22.0f);
+		drawSwitch(ctx, swX, swY, swW, swH, m.updateToggleProgress(), c1);
+
+		String bindLabel = (bindingModule == m) ? Lang.t("Клавиша...", "Key...") : ("Bind: " + KeyNames.getKeyName(m.getKeyCode()));
+		float bW = Math.max(58.0f, FontRenderer2D.widthScaled(bindLabel, 0.70f, FontRenderer2D.Weight.SEMIBOLD) + 14.0f);
+		float bX = swX - bW - 8.0f;
+		detailBindHit = new RectHit(bX, bodyY + 1.0f, bW, 20.0f);
+		boolean bindHover = detailBindHit.contains(mouseX, mouseY);
+		Render2D.roundedRect(ctx, bX, bodyY + 1.0f, bW, 20.0f, 5.5f,
+			bindingModule == m ? ColorUtils.withAlpha(c1, 65) : (bindHover ? 0xFF232536 : 0xFF191A26));
+		Render2D.roundedOutline(ctx, bX, bodyY + 1.0f, bW, 20.0f, 5.5f, 1.0f,
+			bindingModule == m ? c1 : 0x18FFFFFF);
+		FontRenderer2D.drawCenteredScaled(ctx, bindLabel, bX + bW * 0.5f, bodyY + 7.0f,
+			bindingModule == m ? 0xFFFFFFFF : 0xFFBCC0D4, 0.70f, FontRenderer2D.Weight.SEMIBOLD);
+
+		// Visible settings
+		List<Setting<?>> visible = new ArrayList<>();
+		for (Setting<?> s : m.getSettings()) {
+			if (s.isVisible()) visible.add(s);
 		}
 
-		float bodyY = iy + 55.0f;
-		float bodyH = ih - 61.0f;
-		List<Setting<?>> visibleSettings = new ArrayList<>();
-		for (Setting<?> s : selectedModule.getSettings()) {
-			if (s.isVisible()) visibleSettings.add(s);
-		}
+		float listTop = bodyY + 29.0f;
+		float listAvailH = Math.max(20.0f, bodyH - 29.0f);
 
-		if (visibleSettings.isEmpty()) {
-			FontRenderer2D.drawCenteredScaled(ctx, "У этого модуля нет настроек.\nНажмите ПКМ по модулю чтобы забиндить.", ix + iw * 0.5f, bodyY + bodyH * 0.45f, theme.getTextMuted(), 0.8f, FontRenderer2D.Weight.MEDIUM);
+		if (visible.isEmpty()) {
+			FontRenderer2D.drawCenteredScaled(ctx, Lang.t("У этого модуля нет дополнительных настроек", "This module has no additional settings"),
+				bodyX + bodyW * 0.5f, listTop + listAvailH * 0.4f, 0xFF6B6F85, 0.80f, FontRenderer2D.Weight.MEDIUM);
+			maxSettingsScroll = 0.0f;
 			return;
 		}
 
-		float totalH = 4.0f;
-		for (Setting<?> s : visibleSettings) {
+		float totalH = 0.0f;
+		for (Setting<?> s : visible) {
 			totalH += settingHeight(s) + 5.0f;
 		}
-		float maxScroll = Math.max(0.0f, totalH - bodyH);
-		settingsScroll = MathHelper.clamp(settingsScroll, 0.0f, maxScroll);
+		maxSettingsScroll = Math.max(0.0f, totalH - listAvailH);
+		settingsScroll = MathHelper.clamp(settingsScroll, 0.0f, maxSettingsScroll);
 
-		ctx.enableScissor(Math.round(ix + 2.0f), Math.round(bodyY), Math.round(ix + iw - 2.0f), Math.round(iy + ih - 3.0f));
-		float curY = bodyY + 2.0f - settingsScroll;
-		float cardW = iw - 18.0f;
-		float cardX = ix + 7.0f;
-
-		for (Setting<?> s : visibleSettings) {
+		// Sub-scissor below header row so settings don't overlap "Back" bar
+		ctx.enableScissor(Math.round(bodyX), Math.round(listTop), Math.round(bodyX + bodyW), Math.round(bodyY + bodyH));
+		float curY = listTop - settingsScroll;
+		for (Setting<?> s : visible) {
 			float sh = settingHeight(s);
-			if (curY + sh >= bodyY && curY <= iy + ih) {
-				boolean hover = inRect(mouseX, mouseY, cardX, curY, cardW, sh);
-				if (hover) hoverTooltip = s.getDescription();
-
-				Render2D.roundedRect(ctx, cardX, curY, cardW, sh, 7.5f,
-					ColorUtils.withAlpha(theme.getSurfaceCard(), hover ? 210 : 155));
-				Render2D.roundedOutline(ctx, cardX, curY, cardW, sh, 7.5f, 0.65f,
-					ColorUtils.withAlpha(theme.getBorder(), hover ? 150 : 80));
-
-				drawSettingControl(ctx, mouseX, mouseY, s, cardX, curY, cardW, sh, theme, c1, c2);
+			if (curY + sh >= listTop - 2.0f && curY <= bodyY + bodyH + 2.0f) {
+				settingHits.add(new SettingHit(s, bodyX, curY, bodyW, sh));
+				renderSettingRow(ctx, s, bodyX, curY, bodyW, sh, mouseX, mouseY, theme, c1, c2);
 			}
 			curY += sh + 5.0f;
 		}
 		ctx.disableScissor();
-
-		if (maxScroll > 1.0f) {
-			drawScrollbar(ctx, ix + iw - 4.0f, bodyY + 2.0f, bodyH - 4.0f, settingsScroll, maxScroll, totalH, c1);
-		}
 	}
 
-	private void drawSettingControl(DrawContext ctx, int mx, int my, Setting<?> s, float x, float y, float w, float h, ThemeManager theme, int c1, int c2) {
+	private float settingHeight(Setting<?> s) {
+		if (s instanceof NumberSetting) return 36.0f;
+		if (s instanceof ColorSetting cs && cs == expandedColor) return 96.0f;
+		return 28.0f;
+	}
+
+	private void renderSettingRow(
+		DrawContext ctx, Setting<?> s, float x, float y, float w, float h,
+		int mouseX, int mouseY, ThemeManager theme, int c1, int c2
+	) {
+		boolean hovered = mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
+		Render2D.roundedRect(ctx, x, y, w, h, 6.5f, hovered ? 0xFF1D1E2B : 0xFF171822);
+		Render2D.roundedOutline(ctx, x, y, w, h, 6.5f, 1.0f, hovered ? 0x1AFFFFFF : 0x0FFFFFFF);
+
+		if (hovered && !s.getDescription().isEmpty()) {
+			hoverTooltip = Lang.tr(s.getDescription());
+		}
+
 		if (s instanceof BooleanSetting bs) {
-			FontRenderer2D.drawScaled(ctx, trimText(s.getName(), w - 42.0f, 0.83f), x + 8.0f, y + 8.5f, theme.getTextPrimary(), 0.83f, FontRenderer2D.Weight.SEMIBOLD);
-			drawSwitch(ctx, x + w - 32.0f, y + 6.5f, bs.isEnabled() ? 1.0f : 0.0f, c1, c2, theme);
+			FontRenderer2D.drawScaled(ctx, Lang.tr(s.getName()), x + 10.0f, y + 9.5f, theme.getTextPrimary(), 0.78f, FontRenderer2D.Weight.SEMIBOLD);
+			drawSwitch(ctx, x + w - 34.0f, y + 8.0f, 24.0f, 12.0f, bs.getAnimationProgress(), c1);
 		} else if (s instanceof NumberSetting ns) {
-			FontRenderer2D.drawScaled(ctx, trimText(s.getName(), w - 58.0f, 0.81f), x + 8.0f, y + 6.0f, theme.getTextPrimary(), 0.81f, FontRenderer2D.Weight.SEMIBOLD);
-			String valStr = ns.format();
-			float vw = FontRenderer2D.widthScaled(valStr, 0.78f, FontRenderer2D.Weight.BOLD);
-			FontRenderer2D.drawScaled(ctx, valStr, x + w - vw - 8.0f, y + 6.0f, c1, 0.78f, FontRenderer2D.Weight.BOLD);
+			FontRenderer2D.drawScaled(ctx, Lang.tr(s.getName()), x + 10.0f, y + 6.5f, theme.getTextPrimary(), 0.78f, FontRenderer2D.Weight.SEMIBOLD);
+			String val = ns.format();
+			float vw = FontRenderer2D.widthScaled(val, 0.74f, FontRenderer2D.Weight.BOLD) + 10.0f;
+			Render2D.roundedRect(ctx, x + w - vw - 9.0f, y + 4.5f, vw, 13.0f, 4.0f, ColorUtils.withAlpha(c1, 34));
+			FontRenderer2D.drawCenteredScaled(ctx, val, x + w - vw * 0.5f - 9.0f, y + 6.8f,
+				ColorUtils.brighten(c1, 0.35f), 0.72f, FontRenderer2D.Weight.BOLD);
 
-			float tx = x + 9.0f;
-			float ty = y + 21.5f;
-			float tw = w - 18.0f;
-			Render2D.roundedRect(ctx, tx, ty, tw, 4.0f, 2.0f, ColorUtils.withAlpha(theme.getSurfaceDark(), 230));
+			float tx = x + 10.0f;
+			float ty = y + 24.5f;
+			float tw = w - 20.0f;
+			Render2D.roundedRect(ctx, tx, ty, tw, 3.0f, 1.5f, 0xFF272938);
 			float norm = (float) ns.getNormalized();
-			float fw = Math.max(4.0f, tw * norm);
-			Render2D.roundedRectHorizontal(ctx, tx, ty, fw, 4.0f, 2.0f, c1, c2);
-			Render2D.circle(ctx, tx + tw * norm, ty + 2.0f, 4.2f, 0xFFFFFFFF);
-			Render2D.circle(ctx, tx + tw * norm, ty + 2.0f, 2.3f, c1);
+			float fillW = Math.max(3.0f, tw * norm);
+			Render2D.roundedRectHorizontal(ctx, tx, ty, fillW, 3.0f, 1.5f, c1, c2);
+			Render2D.circle(ctx, tx + tw * norm, ty + 1.5f, 4.3f, 0xFFFFFFFF);
 		} else if (s instanceof ModeSetting ms) {
-			FontRenderer2D.drawScaled(ctx, trimText(s.getName(), w - 16.0f, 0.79f), x + 8.0f, y + 5.5f, theme.getTextMuted(), 0.79f, FontRenderer2D.Weight.MEDIUM);
-			float selX = x + 7.0f;
-			float selY = y + 17.0f;
-			float selW = w - 14.0f;
-			float selH = 16.0f;
-			Render2D.roundedRect(ctx, selX, selY, selW, selH, 5.5f, ColorUtils.withAlpha(theme.getSurfaceDark(), 210));
-			Render2D.roundedOutline(ctx, selX, selY, selW, selH, 5.5f, 0.7f, ColorUtils.withAlpha(c1, 105));
-			FontRenderer2D.drawCenteredScaled(ctx, "<", selX + 10.0f, selY + 4.5f, c1, 0.85f, FontRenderer2D.Weight.BOLD);
-			FontRenderer2D.drawCenteredScaled(ctx, trimText(ms.getValue(), selW - 36.0f, 0.8f), selX + selW * 0.5f, selY + 4.5f, theme.getTextPrimary(), 0.8f, FontRenderer2D.Weight.SEMIBOLD);
-			FontRenderer2D.drawCenteredScaled(ctx, ">", selX + selW - 10.0f, selY + 4.5f, c1, 0.85f, FontRenderer2D.Weight.BOLD);
-		} else if (s instanceof StringSetting str) {
-			FontRenderer2D.drawScaled(ctx, trimText(s.getName(), w - 16.0f, 0.79f), x + 8.0f, y + 5.5f, theme.getTextMuted(), 0.79f, FontRenderer2D.Weight.MEDIUM);
-			float ix = x + 7.0f;
-			float iy = y + 17.0f;
-			float iw = w - 14.0f;
-			boolean focused = editingStringSetting == str;
-			Render2D.roundedRect(ctx, ix, iy, iw, 16.0f, 5.5f, ColorUtils.withAlpha(theme.getSurfaceDark(), focused ? 245 : 205));
-			Render2D.roundedOutline(ctx, ix, iy, iw, 16.0f, 5.5f, 0.8f, focused ? c1 : ColorUtils.withAlpha(theme.getBorder(), 120));
-			String val = str.getValue();
-			String txt = val.isEmpty() ? (focused ? "|" : str.getPlaceholder()) : val + (focused && blink() ? "|" : "");
-			int col = val.isEmpty() && !focused ? theme.getTextMuted() : theme.getTextPrimary();
-			FontRenderer2D.drawScaled(ctx, trimText(txt, iw - 12.0f, 0.78f), ix + 6.0f, iy + 4.5f, col, 0.78f, FontRenderer2D.Weight.MEDIUM);
+			FontRenderer2D.drawScaled(ctx, Lang.tr(s.getName()), x + 10.0f, y + 9.5f, theme.getTextPrimary(), 0.78f, FontRenderer2D.Weight.SEMIBOLD);
+			String modeStr = Lang.tr(ms.getValue());
+			float pillW = Math.min(180.0f, Math.max(78.0f, FontRenderer2D.widthScaled(modeStr, 0.74f, FontRenderer2D.Weight.SEMIBOLD) + 28.0f));
+			float px = x + w - pillW - 9.0f;
+			float py = y + 5.0f;
+			Render2D.roundedRect(ctx, px, py, pillW, 18.0f, 5.0f, 0xFF212332);
+			Render2D.roundedOutline(ctx, px, py, pillW, 18.0f, 5.0f, 1.0f, 0x18FFFFFF);
+			FontRenderer2D.drawScaled(ctx, "<", px + 5.5f, py + 5.0f, 0xFF6F748D, 0.74f, FontRenderer2D.Weight.BOLD);
+			FontRenderer2D.drawCenteredScaled(ctx, trimText(modeStr, pillW - 22.0f, 0.74f), px + pillW * 0.5f, py + 5.0f,
+				ColorUtils.brighten(c1, 0.35f), 0.74f, FontRenderer2D.Weight.SEMIBOLD);
+			FontRenderer2D.drawScaled(ctx, ">", px + pillW - 10.5f, py + 5.0f, 0xFF6F748D, 0.74f, FontRenderer2D.Weight.BOLD);
+		} else if (s instanceof StringSetting ss) {
+			FontRenderer2D.drawScaled(ctx, Lang.tr(s.getName()), x + 10.0f, y + 9.5f, theme.getTextPrimary(), 0.78f, FontRenderer2D.Weight.SEMIBOLD);
+			float boxW = Math.min(190.0f, w * 0.46f);
+			float bx = x + w - boxW - 9.0f;
+			float by = y + 5.0f;
+			boolean focused = editingString == ss;
+			Render2D.roundedRect(ctx, bx, by, boxW, 18.0f, 5.0f, 0xFF11121A);
+			Render2D.roundedOutline(ctx, bx, by, boxW, 18.0f, 5.0f, 1.0f, focused ? c1 : 0x1CFFFFFF);
+			String disp = ss.getValue().isEmpty()
+				? (focused ? "|" : Lang.tr(ss.getPlaceholder()))
+				: ss.getValue() + (focused && blink() ? "|" : "");
+			int col = ss.getValue().isEmpty() && !focused ? 0xFF6B6F85 : theme.getTextPrimary();
+			FontRenderer2D.drawScaled(ctx, trimText(disp, boxW - 10.0f, 0.72f), bx + 6.0f, by + 5.2f,
+				col, 0.72f, FontRenderer2D.Weight.MEDIUM);
 		} else if (s instanceof BindSetting bs) {
-			FontRenderer2D.drawScaled(ctx, trimText(s.getName(), w - 72.0f, 0.82f), x + 8.0f, y + 8.5f, theme.getTextPrimary(), 0.82f, FontRenderer2D.Weight.SEMIBOLD);
-			String label = listeningBindSetting == bs ? "Нажмите..." : (bs.getKey() >= 0 ? keyName(bs.getKey()) : "Нет");
-			float bw = Math.max(38.0f, FontRenderer2D.widthScaled(label, 0.76f, FontRenderer2D.Weight.BOLD) + 12.0f);
-			float bx = x + w - bw - 8.0f;
-			Render2D.roundedRect(ctx, bx, y + 5.5f, bw, 15.0f, 5.0f,
-				listeningBindSetting == bs ? ColorUtils.withAlpha(c1, 130) : ColorUtils.withAlpha(theme.getSurfaceDark(), 220));
-			Render2D.roundedOutline(ctx, bx, y + 5.5f, bw, 15.0f, 5.0f, 0.7f, ColorUtils.withAlpha(c1, 120));
-			FontRenderer2D.drawCenteredScaled(ctx, label, bx + bw * 0.5f, y + 9.5f, theme.getTextPrimary(), 0.76f, FontRenderer2D.Weight.BOLD);
+			FontRenderer2D.drawScaled(ctx, Lang.tr(s.getName()), x + 10.0f, y + 9.5f, theme.getTextPrimary(), 0.78f, FontRenderer2D.Weight.SEMIBOLD);
+			boolean listening = bindingSetting == bs;
+			String txt = listening ? Lang.t("Клавиша...", "Key...") : KeyNames.getKeyName(bs.getKey());
+			float bw = Math.max(58.0f, FontRenderer2D.widthScaled(txt, 0.72f, FontRenderer2D.Weight.SEMIBOLD) + 14.0f);
+			float bx = x + w - bw - 9.0f;
+			Render2D.roundedRect(ctx, bx, y + 5.0f, bw, 18.0f, 5.0f, listening ? ColorUtils.withAlpha(c1, 65) : 0xFF212332);
+			Render2D.roundedOutline(ctx, bx, y + 5.0f, bw, 18.0f, 5.0f, 1.0f, listening ? c1 : 0x18FFFFFF);
+			FontRenderer2D.drawCenteredScaled(ctx, txt, bx + bw * 0.5f, y + 10.0f,
+				listening ? 0xFFFFFFFF : 0xFFC5C9DB, 0.72f, FontRenderer2D.Weight.SEMIBOLD);
 		} else if (s instanceof ColorSetting cs) {
-			FontRenderer2D.drawScaled(ctx, trimText(s.getName(), w - 76.0f, 0.82f), x + 8.0f, y + 8.0f, theme.getTextPrimary(), 0.82f, FontRenderer2D.Weight.SEMIBOLD);
+			FontRenderer2D.drawScaled(ctx, Lang.tr(s.getName()), x + 10.0f, y + 9.5f, theme.getTextPrimary(), 0.78f, FontRenderer2D.Weight.SEMIBOLD);
+			int eff = cs.getEffectiveColor();
+			String hex = String.format(Locale.US, "#%06X", eff & 0x00FFFFFF);
+			FontRenderer2D.drawScaled(ctx, hex, x + w - 82.0f, y + 9.5f, 0xFF8B90A6, 0.72f, FontRenderer2D.Weight.MEDIUM);
+			Render2D.roundedRect(ctx, x + w - 34.0f, y + 6.5f, 24.0f, 15.0f, 4.5f, ColorUtils.withAlpha(eff, 255));
+			Render2D.roundedOutline(ctx, x + w - 34.0f, y + 6.5f, 24.0f, 15.0f, 4.5f, 1.0f, 0x35FFFFFF);
 
-			// Rainbow badge
-			float rgbX = x + w - 54.0f;
-			Render2D.roundedRect(ctx, rgbX, y + 5.5f, 24.0f, 14.0f, 4.5f,
-				cs.isRainbow() ? ColorUtils.withAlpha(c1, 165) : ColorUtils.withAlpha(theme.getSurfaceDark(), 210));
-			FontRenderer2D.drawCenteredScaled(ctx, "RGB", rgbX + 12.0f, y + 9.0f, cs.isRainbow() ? 0xFFFFFFFF : theme.getTextMuted(), 0.68f, FontRenderer2D.Weight.BOLD);
-
-			// Swatch
-			float swX = x + w - 25.0f;
-			Render2D.roundedRect(ctx, swX, y + 5.5f, 17.0f, 14.0f, 4.5f, cs.getEffectiveColor());
-			Render2D.roundedOutline(ctx, swX, y + 5.5f, 17.0f, 14.0f, 4.5f, 0.8f, 0x80FFFFFF);
-
-			if (expandedColor == cs) {
-				drawColorPickerBody(ctx, cs, x + 8.0f, y + 26.0f, w - 16.0f);
+			if (cs == expandedColor) {
+				renderInlineColorPicker(ctx, cs, x + 10.0f, y + 29.0f, w - 20.0f, c1);
 			}
 		}
 	}
 
-	private void drawColorPickerBody(DrawContext ctx, ColorSetting cs, float bx, float by, float bw) {
-		this.pickerBoxX = bx;
-		this.pickerBoxY = by;
-		this.pickerBoxW = bw;
-		this.pickerBoxH = 44.0f;
-		float[] hsb = argbToHsb(cs.getValue());
-		float hue = hsb[0];
-		int pureHue = ColorUtils.hsbToRgb(hue, 1.0f, 1.0f, 255);
+	private void renderInlineColorPicker(DrawContext ctx, ColorSetting cs, float px, float py, float pw, int accent) {
+		float[] hsb = Color.RGBtoHSB(ColorUtils.red(cs.getValue()), ColorUtils.green(cs.getValue()), ColorUtils.blue(cs.getValue()), null);
+		int huePure = ColorUtils.hsbToRgb(hsb[0], 1.0f, 1.0f, 255);
 
-		// Saturation horizontal + Value vertical approximation grid
-		Render2D.roundedRectGradient(ctx, bx, by, bw, pickerBoxH, 4.0f, 0xFFFFFFFF, pureHue, 0xFF000000, 0xFF000000);
-		float knobX = bx + hsb[1] * bw;
-		float knobY = by + (1.0f - hsb[2]) * pickerBoxH;
-		Render2D.circle(ctx, knobX, knobY, 3.8f, 0xFFFFFFFF);
-		Render2D.circle(ctx, knobX, knobY, 2.2f, cs.getValue() | 0xFF000000);
+		svBoxX = px;
+		svBoxY = py;
+		svBoxW = pw - 96.0f;
+		svBoxH = 44.0f;
+		Render2D.roundedRectGradient(ctx, svBoxX, svBoxY, svBoxW, svBoxH, 4.0f, 0xFFFFFFFF, huePure, 0xFF000000, 0xFF000000);
+		Render2D.roundedOutline(ctx, svBoxX, svBoxY, svBoxW, svBoxH, 4.0f, 1.0f, 0x22FFFFFF);
 
-		// Hue strip
-		this.hueBarY = by + pickerBoxH + 5.0f;
-		float segW = bw / 6.0f;
-		int[] hueStops = {0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000};
-		for (int i = 0; i < 6; i++) {
-			Render2D.roundedRectHorizontal(ctx, bx + i * segW, hueBarY, segW + 0.6f, 6.0f, 1.0f, hueStops[i], hueStops[i + 1]);
+		float dotX = svBoxX + hsb[1] * svBoxW;
+		float dotY = svBoxY + (1.0f - hsb[2]) * svBoxH;
+		Render2D.circle(ctx, dotX, dotY, 3.6f, 0xFFFFFFFF);
+		Render2D.circle(ctx, dotX, dotY, 2.2f, ColorUtils.withAlpha(cs.getValue(), 255));
+
+		// Right column inside picker: Rainbow button
+		float rbx = svBoxX + svBoxW + 8.0f;
+		float rbw = pw - svBoxW - 8.0f;
+		Render2D.roundedRect(ctx, rbx, py, rbw, 20.0f, 5.0f, cs.isRainbow() ? ColorUtils.withAlpha(accent, 65) : 0xFF212332);
+		Render2D.roundedOutline(ctx, rbx, py, rbw, 20.0f, 5.0f, 1.0f, cs.isRainbow() ? accent : 0x18FFFFFF);
+		FontRenderer2D.drawCenteredScaled(ctx, cs.isRainbow() ? Lang.t("Радуга: ВКЛ", "Rainbow: ON") : Lang.t("Радуга", "Rainbow"), rbx + rbw * 0.5f, py + 6.0f,
+			cs.isRainbow() ? 0xFFFFFFFF : 0xFFB0B4C8, 0.70f, FontRenderer2D.Weight.SEMIBOLD);
+
+		// Hue bar
+		hueBarX = px;
+		hueBarW = pw;
+		float hy = py + 48.0f;
+		int segs = 12;
+		float segW = pw / segs;
+		for (int i = 0; i < segs; i++) {
+			int colA = ColorUtils.hsbToRgb(i / (float) segs, 1.0f, 1.0f, 255);
+			int colB = ColorUtils.hsbToRgb((i + 1) / (float) segs, 1.0f, 1.0f, 255);
+			Render2D.roundedRectHorizontal(ctx, px + i * segW, hy, segW + 0.6f, 6.0f, i == 0 || i == segs - 1 ? 2.5f : 0.0f, colA, colB);
 		}
-		Render2D.circle(ctx, bx + hue * bw, hueBarY + 3.0f, 3.8f, 0xFFFFFFFF);
+		Render2D.circle(ctx, px + hsb[0] * pw, hy + 3.0f, 3.6f, 0xFFFFFFFF);
 
-		// Alpha strip
-		this.alphaBarY = hueBarY + 10.0f;
-		float alphaFrac = ColorUtils.alpha(cs.getValue()) / 255.0f;
-		Render2D.roundedRectHorizontal(ctx, bx, alphaBarY, bw, 6.0f, 2.0f, 0xFF1E293B, cs.getValue() | 0xFF000000);
-		Render2D.circle(ctx, bx + alphaFrac * bw, alphaBarY + 3.0f, 3.8f, 0xFFFFFFFF);
+		// Alpha bar
+		alphaBarX = px;
+		alphaBarW = pw;
+		float ay = py + 58.0f;
+		Render2D.roundedRectHorizontal(ctx, px, ay, pw, 6.0f, 3.0f, 0x331E202C, ColorUtils.withAlpha(cs.getValue(), 255));
+		Render2D.circle(ctx, px + ColorUtils.alphaF(cs.getValue()) * pw, ay + 3.0f, 3.6f, 0xFFFFFFFF);
 	}
 
-	private void renderConfigsView(DrawContext ctx, int mouseX, int mouseY, ThemeManager theme, int c1, int c2) {
-		if (System.currentTimeMillis() - lastProfileRefreshMs > 2500L) {
-			refreshProfiles();
-		}
-		float cx = winX + 134.0f;
-		float cy = winY + 46.0f;
-		float cw = winX + winW - 12.0f - cx;
-		float ch = winH - 72.0f;
+	private void renderThemesPage(DrawContext ctx, int mouseX, int mouseY, ThemeManager theme, int c1, int c2) {
+		ClickGuiModule gui = PupsVisuals.get().getModuleManager().get(ClickGuiModule.class);
 
-		Render2D.roundedRect(ctx, cx, cy, cw, ch, 10.0f, ColorUtils.withAlpha(theme.getSurfaceDark(), 165));
-		Render2D.roundedOutline(ctx, cx, cy, cw, ch, 10.0f, 0.7f, ColorUtils.withAlpha(theme.getBorder(), 95));
+		float totalH = 194.0f + 98.0f;
+		maxSubpageScroll = Math.max(0.0f, totalH - bodyH);
+		subpageScroll = MathHelper.clamp(subpageScroll, 0.0f, maxSubpageScroll);
+		float y = bodyY - subpageScroll;
 
-		String activeProf = PupsVisuals.get().getActiveProfile();
-
-		// Row 1: Active status + Folder + Import from clipboard
-		float r1Y = cy + 8.0f;
-		FontRenderer2D.drawScaled(ctx, "Активный конфиг: ", cx + 12.0f, r1Y + 5.5f, theme.getTextMuted(), 0.78f, FontRenderer2D.Weight.MEDIUM);
-		float lblW = FontRenderer2D.widthScaled("Активный конфиг: ", 0.78f, FontRenderer2D.Weight.MEDIUM);
-		FontRenderer2D.drawScaled(ctx, activeProf, cx + 12.0f + lblW, r1Y + 5.5f, c1, 0.82f, FontRenderer2D.Weight.BOLD);
-
-		float impClipX = cx + cw - 94.0f;
-		float folderX = impClipX - 60.0f;
-		if (inRect(mouseX, mouseY, folderX, r1Y, 54.0f, 20.0f)) hoverTooltip = "Открыть папку config/pupsvisuals в проводнике";
-		if (inRect(mouseX, mouseY, impClipX, r1Y, 84.0f, 20.0f)) hoverTooltip = "Импортировать PUPSCFG или JSON из буфера обмена";
-		drawHeaderButton(ctx, mouseX, mouseY, folderX, r1Y, 54.0f, 20.0f, "Папка", false, theme, c1, c2);
-		drawHeaderButton(ctx, mouseX, mouseY, impClipX, r1Y, 84.0f, 20.0f, "Импорт кода", false, theme, c1, c2);
-
-		// Row 2: Built-in quick presets
-		float r2Y = cy + 33.0f;
-		FontRenderer2D.drawScaled(ctx, "Пресеты:", cx + 12.0f, r2Y + 5.0f, theme.getTextMuted(), 0.76f, FontRenderer2D.Weight.MEDIUM);
-		String[] pKeys = {"default", "white", "pvp", "chill"};
-		String[] pNames = {"Default", "White (FPS)", "PvP", "Chill"};
-		String[] pTips = {
-			"Сбалансированный базовый профиль",
-			"Чистый белый дизайн + максимум FPS + CineSky",
-			"Боевой пресет (TargetESP, WTapCue, AutoSprint, TotemSwap)",
-			"Спокойный ночной стиль с авророй и листвой"
+		// Quick Profiles row
+		FontRenderer2D.drawScaled(ctx, Lang.t("Быстрые профили", "Quick Profiles"), bodyX, y + 2.0f, 0xFF8C90A6, 0.76f, FontRenderer2D.Weight.SEMIBOLD);
+		y += 14.0f;
+		String[][] profiles = {
+			{"dark", "Dark Clean"},
+			{"pvp", "PvP Mode"},
+			{"chill", "Chill Vibe"},
+			{"default", "Default"}
 		};
-		float px = cx + 62.0f;
-		float pw = (cw - 72.0f - 15.0f) / 4.0f;
-		for (int i = 0; i < 4; i++) {
-			float bx = px + i * (pw + 5.0f);
-			boolean act = pKeys[i].equalsIgnoreCase(activeProf);
-			if (inRect(mouseX, mouseY, bx, r2Y, pw, 19.0f)) hoverTooltip = pTips[i];
-			drawHeaderButton(ctx, mouseX, mouseY, bx, r2Y, pw, 19.0f, pNames[i], act, theme, c1, c2);
+		float pGap = 6.0f;
+		float pW = (bodyW - pGap * (profiles.length - 1)) / profiles.length;
+		for (int i = 0; i < profiles.length; i++) {
+			String id = profiles[i][0];
+			String title = profiles[i][1];
+			float px = bodyX + i * (pW + pGap);
+			RectHit hit = new RectHit(px, y, pW, 22.0f);
+			boolean active = id.equalsIgnoreCase(PupsVisuals.get().getActiveProfile());
+			boolean hov = hit.contains(mouseX, mouseY);
+			Render2D.roundedRect(ctx, px, y, pW, 22.0f, 6.0f,
+				active ? ColorUtils.withAlpha(c1, 48) : (hov ? 0xFF212230 : 0xFF171823));
+			Render2D.roundedOutline(ctx, px, y, pW, 22.0f, 6.0f, 1.0f, active ? c1 : 0x16FFFFFF);
+			FontRenderer2D.drawCenteredScaled(ctx, title, px + pW * 0.5f, y + 7.0f,
+				active ? 0xFFFFFFFF : 0xFFC5C9DB, 0.74f, FontRenderer2D.Weight.SEMIBOLD);
+			actionHits.add(new ActionHit("prof_" + id, hit, () -> {
+				PupsVisuals.get().switchProfile(id);
+				refreshProfiles();
+			}));
 		}
 
-		// Row 3: Create / Save As bar
-		float r3Y = cy + 57.0f;
-		float inputX = cx + 10.0f;
-		float inputW = cw - 118.0f;
-		boolean inpHover = inRect(mouseX, mouseY, inputX, r3Y, inputW, 22.0f);
-		Render2D.roundedRect(ctx, inputX, r3Y, inputW, 22.0f, 7.0f,
-			ColorUtils.withAlpha(theme.getSurfaceCard(), configInputFocused ? 240 : (inpHover ? 205 : 160)));
-		Render2D.roundedOutline(ctx, inputX, r3Y, inputW, 22.0f, 7.0f, 0.85f,
-			configInputFocused ? c1 : ColorUtils.withAlpha(theme.getBorder(), 135));
-		String inpText = configNameInput.isEmpty()
-			? (configInputFocused ? "|" : "Имя нового конфига...")
-			: configNameInput + (configInputFocused && blink() ? "|" : "");
-		FontRenderer2D.drawScaled(ctx, trimText(inpText, inputW - 14.0f, 0.8f), inputX + 8.0f, r3Y + 7.0f,
-			configNameInput.isEmpty() && !configInputFocused ? theme.getTextMuted() : theme.getTextPrimary(), 0.8f, FontRenderer2D.Weight.MEDIUM);
+		// Color Presets grid (3 columns)
+		y += 31.0f;
+		FontRenderer2D.drawScaled(ctx, Lang.t("Палитры оформления", "Color Palettes"), bodyX, y, 0xFF8C90A6, 0.76f, FontRenderer2D.Weight.SEMIBOLD);
+		y += 12.0f;
 
-		float saveX = inputX + inputW + 6.0f;
-		drawHeaderButton(ctx, mouseX, mouseY, saveX, r3Y, 92.0f, 22.0f, "+ Создать", true, theme, c1, c2);
+		ThemePreset[] presets = ThemePreset.values();
+		float tGap = 6.0f;
+		float tW = (bodyW - tGap * 2.0f) / 3.0f;
+		float tH = 24.0f;
+		for (int i = 0; i < presets.length; i++) {
+			ThemePreset p = presets[i];
+			int col = i % 3;
+			int row = i / 3;
+			float tx = bodyX + col * (tW + tGap);
+			float ty = y + row * (tH + 5.0f);
+			RectHit hit = new RectHit(tx, ty, tW, tH);
+			boolean active = theme.getPreset() == p && !theme.isUseCustomAccent();
+			boolean hov = hit.contains(mouseX, mouseY);
+			Render2D.roundedRect(ctx, tx, ty, tW, tH, 6.0f, active ? 0xFF212333 : (hov ? 0xFF1D1E2B : 0xFF171822));
+			Render2D.roundedOutline(ctx, tx, ty, tW, tH, 6.0f, 1.0f, active ? c1 : 0x12FFFFFF);
+			Render2D.circle(ctx, tx + 11.0f, ty + tH * 0.5f, 4.5f, p.primary);
+			Render2D.circle(ctx, tx + 18.0f, ty + tH * 0.5f, 3.6f, p.secondary);
+			FontRenderer2D.drawScaled(ctx, trimText(p.displayName, tW - 30.0f, 0.72f), tx + 26.0f, ty + 8.0f,
+				active ? 0xFFFFFFFF : 0xFFB8BCD0, 0.72f, FontRenderer2D.Weight.SEMIBOLD);
 
-		// Profile list
-		float listY = cy + 85.0f;
-		float listH = ch - 91.0f;
-		float rowH = 38.0f;
-		float maxScroll = Math.max(0.0f, cachedProfiles.size() * rowH - listH);
-		configScroll = MathHelper.clamp(configScroll, 0.0f, maxScroll);
+			actionHits.add(new ActionHit("preset_" + p.name(), hit, () -> {
+				if (gui != null) {
+					gui.themePreset.setValue(p.displayName);
+					gui.customColors.setValue(false);
+					gui.syncThemeToManager();
+				} else {
+					theme.setPreset(p);
+				}
+			}));
+		}
 
-		SimpleDateFormat fmt = new SimpleDateFormat("dd.MM HH:mm");
+		int presetRows = (presets.length + 2) / 3;
+		y += presetRows * (tH + 5.0f) + 6.0f;
 
-		ctx.enableScissor(Math.round(cx + 4.0f), Math.round(listY), Math.round(cx + cw - 4.0f), Math.round(cy + ch - 4.0f));
-		for (int i = 0; i < cachedProfiles.size(); i++) {
-			ConfigManager.ProfileMeta pm = cachedProfiles.get(i);
-			float ry = listY + i * rowH - configScroll;
-			if (ry + rowH < listY || ry > cy + ch) continue;
+		// HUD Style pills
+		FontRenderer2D.drawScaled(ctx, Lang.t("Стиль HUD виджетов", "HUD Widget Style"), bodyX, y, 0xFF8C90A6, 0.76f, FontRenderer2D.Weight.SEMIBOLD);
+		y += 12.0f;
+		ThemeManager.HudStyle[] styles = ThemeManager.HudStyle.values();
+		float sW = (bodyW - tGap * (styles.length - 1)) / styles.length;
+		for (int i = 0; i < styles.length; i++) {
+			ThemeManager.HudStyle st = styles[i];
+			float sx = bodyX + i * (sW + tGap);
+			RectHit hit = new RectHit(sx, y, sW, 21.0f);
+			boolean active = theme.getHudStyle() == st;
+			Render2D.roundedRect(ctx, sx, y, sW, 21.0f, 5.5f, active ? ColorUtils.withAlpha(c1, 46) : 0xFF171822);
+			Render2D.roundedOutline(ctx, sx, y, sW, 21.0f, 5.5f, 1.0f, active ? c1 : 0x14FFFFFF);
+			FontRenderer2D.drawCenteredScaled(ctx, trimText(st.displayName, sW - 6.0f, 0.70f), sx + sW * 0.5f, y + 6.5f,
+				active ? 0xFFFFFFFF : 0xFFB8BCD0, 0.70f, FontRenderer2D.Weight.SEMIBOLD);
+			actionHits.add(new ActionHit("hudstyle_" + st.name(), hit, () -> {
+				if (gui != null) {
+					gui.hudStyle.setValue(st.displayName);
+					gui.syncThemeToManager();
+				} else {
+					theme.setHudStyle(st);
+				}
+			}));
+		}
 
-			boolean isActive = pm.name().equalsIgnoreCase(activeProf);
-			Render2D.roundedRect(ctx, cx + 10.0f, ry, cw - 24.0f, rowH - 5.0f, 8.0f,
-				isActive ? ColorUtils.withAlpha(c1, 45) : ColorUtils.withAlpha(theme.getSurfaceCard(), 165));
-			Render2D.roundedOutline(ctx, cx + 10.0f, ry, cw - 24.0f, rowH - 5.0f, 8.0f, 0.8f,
-				isActive ? c1 : ColorUtils.withAlpha(theme.getBorder(), 100));
-
-			FontRenderer2D.draw(ctx, trimText(pm.name(), 132.0f, 0.9f), cx + 18.0f, ry + 7.0f, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD);
-			String meta = "Вкл: " + pm.enabledCount() + "  •  " + fmt.format(new Date(pm.lastModifiedMs()));
-			FontRenderer2D.drawScaled(ctx, meta, cx + 18.0f, ry + 19.5f, isActive ? c1 : theme.getTextMuted(), 0.72f, FontRenderer2D.Weight.MEDIUM);
-
-			boolean canDelete = !"default".equalsIgnoreCase(pm.name());
-			float right = cx + cw - 20.0f;
-			if (canDelete) {
-				float delX = right - 44.0f;
-				boolean dh = inRect(mouseX, mouseY, delX, ry + 7.5f, 42.0f, 18.0f);
-				Render2D.roundedRect(ctx, delX, ry + 7.5f, 42.0f, 18.0f, 5.5f, ColorUtils.withAlpha(0xFFE11D48, dh ? 195 : 100));
-				FontRenderer2D.drawCenteredScaled(ctx, "Удалить", delX + 21.0f, ry + 12.5f, 0xFFFFFFFF, 0.68f, FontRenderer2D.Weight.BOLD);
-				right = delX - 4.0f;
+		// Quick Sliders from ClickGuiModule
+		if (gui != null) {
+			y += 28.0f;
+			Setting<?>[] quickSettings = { gui.panelAlpha, gui.cornerRadius, gui.fontStyle, gui.fontScale };
+			for (Setting<?> s : quickSettings) {
+				float sh = settingHeight(s);
+				settingHits.add(new SettingHit(s, bodyX, y, bodyW, sh));
+				renderSettingRow(ctx, s, bodyX, y, bodyW, sh, mouseX, mouseY, theme, c1, c2);
+				y += sh + 5.0f;
 			}
+			maxSubpageScroll = Math.max(0.0f, (y + subpageScroll - bodyY) - bodyH + 4.0f);
+		}
+	}
 
-			float codeX = right - 34.0f;
-			if (inRect(mouseX, mouseY, codeX, ry + 7.5f, 34.0f, 18.0f)) hoverTooltip = "Скопировать share-код PUPSCFG в буфер";
-			drawHeaderButton(ctx, mouseX, mouseY, codeX, ry + 7.5f, 34.0f, 18.0f, "Код", false, theme, c1, c2);
+	private void renderConfigsPage(DrawContext ctx, int mouseX, int mouseY, ThemeManager theme, int c1, int c2) {
+		ConfigManager cfg = PupsVisuals.get().getConfigManager();
+		String activeName = PupsVisuals.get().getActiveProfile();
 
-			float copyX = codeX - 44.0f;
-			if (inRect(mouseX, mouseY, copyX, ry + 7.5f, 40.0f, 18.0f)) hoverTooltip = "Создать дубликат профиля";
-			drawHeaderButton(ctx, mouseX, mouseY, copyX, ry + 7.5f, 40.0f, 18.0f, "Копия", false, theme, c1, c2);
+		// Top bar: create input + create + import clipboard + folder
+		float rY = bodyY;
+		float inputW = bodyW - 214.0f;
+		configInputHit = new RectHit(bodyX, rY, inputW, 22.0f);
+		Render2D.roundedRect(ctx, configInputHit.x, configInputHit.y, configInputHit.w, 22.0f, 6.0f, 0xFF171823);
+		Render2D.roundedOutline(ctx, configInputHit.x, configInputHit.y, configInputHit.w, 22.0f, 6.0f, 1.0f,
+			configInputFocused ? c1 : 0x1AFFFFFF);
+		String inp = configNameInput.isEmpty()
+			? (configInputFocused ? "|" : Lang.t("Имя профиля...", "Profile name..."))
+			: configNameInput + (configInputFocused && blink() ? "|" : "");
+		FontRenderer2D.drawScaled(ctx, trimText(inp, inputW - 12.0f, 0.74f), bodyX + 8.0f, rY + 7.0f,
+			configNameInput.isEmpty() && !configInputFocused ? 0xFF6B6F85 : theme.getTextPrimary(), 0.74f, FontRenderer2D.Weight.MEDIUM);
 
-			float updX = copyX - 44.0f;
-			if (inRect(mouseX, mouseY, updX, ry + 7.5f, 40.0f, 18.0f)) hoverTooltip = "Перезаписать профиль текущими настройками";
-			drawHeaderButton(ctx, mouseX, mouseY, updX, ry + 7.5f, 40.0f, 18.0f, "Сохр.", false, theme, c1, c2);
+		float bx = bodyX + inputW + 6.0f;
+		bx = addButton(ctx, mouseX, mouseY, bx, rY, 64.0f, 22.0f, Lang.t("+ Создать", "+ Create"), true, c1, () -> {
+			String name = configNameInput.isBlank() ? ("custom_" + (cachedProfiles.size() + 1)) : ConfigManager.sanitize(configNameInput);
+			PupsVisuals.get().switchProfile(name);
+			cfg.save(name);
+			configNameInput = "";
+			refreshProfiles();
+			PupsVisuals.get().getNotificationManager().push(Lang.t("Конфиги", "Configs"), Lang.t("Создан профиль ", "Created profile ") + name, NotificationManager.Type.SUCCESS, 1800L);
+		});
+		bx = addButton(ctx, mouseX, mouseY, bx + 5.0f, rY, 72.0f, 22.0f, Lang.t("Вставить", "Paste"), false, c1, () -> {
+			String clip = MinecraftClient.getInstance().keyboard.getClipboard();
+			String name = configNameInput.isBlank() ? ("import_" + (cachedProfiles.size() + 1)) : configNameInput;
+			String imported = cfg.importShareCode(name, clip);
+			if (imported != null) {
+				PupsVisuals.get().switchProfile(imported);
+				configNameInput = "";
+				refreshProfiles();
+				PupsVisuals.get().getNotificationManager().push(Lang.t("Конфиги", "Configs"), Lang.t("Импортирован ", "Imported ") + imported, NotificationManager.Type.SUCCESS, 2000L);
+			} else {
+				PupsVisuals.get().getNotificationManager().push(Lang.t("Конфиги", "Configs"), Lang.t("Буфер не содержит PUPSCFG код", "Clipboard has no PUPSCFG code"), NotificationManager.Type.DISABLE, 2000L);
+			}
+		});
+		addButton(ctx, mouseX, mouseY, bx + 5.0f, rY, 62.0f, 22.0f, Lang.t("Папка", "Folder"), false, c1, cfg::openFolder);
 
-			float loadX = updX - 58.0f;
-			drawHeaderButton(ctx, mouseX, mouseY, loadX, ry + 7.5f, 54.0f, 18.0f, isActive ? "Активен" : "Загрузить", !isActive, theme, c1, c2);
+		float listTop = bodyY + 29.0f;
+		float listAvailH = Math.max(20.0f, bodyH - 29.0f);
+		float rowH = 30.0f;
+		float totalH = cachedProfiles.size() * (rowH + 5.0f);
+		maxSubpageScroll = Math.max(0.0f, totalH - listAvailH);
+		subpageScroll = MathHelper.clamp(subpageScroll, 0.0f, maxSubpageScroll);
+
+		ctx.enableScissor(Math.round(bodyX), Math.round(listTop), Math.round(bodyX + bodyW), Math.round(bodyY + bodyH));
+		float cy = listTop - subpageScroll;
+		for (ConfigManager.ProfileMeta meta : cachedProfiles) {
+			if (cy + rowH >= listTop - 2.0f && cy <= bodyY + bodyH + 2.0f) {
+				boolean isActive = meta.name().equalsIgnoreCase(activeName);
+				Render2D.roundedRect(ctx, bodyX, cy, bodyW, rowH, 6.5f, isActive ? 0xFF1D1F2E : 0xFF171822);
+				Render2D.roundedOutline(ctx, bodyX, cy, bodyW, rowH, 6.5f, 1.0f, isActive ? c1 : 0x10FFFFFF);
+
+				FontRenderer2D.drawScaled(ctx, meta.name() + (isActive ? Lang.t("  • Активен", "  • Active") : ""), bodyX + 10.0f, cy + 5.5f,
+					isActive ? 0xFFFFFFFF : 0xFFD4D7E6, 0.80f, FontRenderer2D.Weight.SEMIBOLD);
+				FontRenderer2D.drawScaled(ctx, Lang.t("Включено модулей: ", "Enabled modules: ") + meta.enabledCount(), bodyX + 10.0f, cy + 17.5f,
+					0xFF70748B, 0.68f, FontRenderer2D.Weight.MEDIUM);
+
+				float btnX = bodyX + bodyW - 224.0f;
+				float by = cy + 5.0f;
+				btnX = addButton(ctx, mouseX, mouseY, btnX, by, 54.0f, 20.0f, Lang.t("Загрузить", "Load"), !isActive, c1, () -> {
+					PupsVisuals.get().switchProfile(meta.name());
+					refreshProfiles();
+				});
+				btnX = addButton(ctx, mouseX, mouseY, btnX + 4.0f, by, 56.0f, 20.0f, Lang.t("Сохранить", "Save"), false, c1, () -> {
+					cfg.save(meta.name());
+					refreshProfiles();
+					PupsVisuals.get().getNotificationManager().push(Lang.t("Конфиги", "Configs"),
+						Lang.t("Профиль " + meta.name() + " сохранён", "Profile " + meta.name() + " saved"), NotificationManager.Type.SUCCESS, 1600L);
+				});
+				btnX = addButton(ctx, mouseX, mouseY, btnX + 4.0f, by, 44.0f, 20.0f, Lang.t("Код", "Code"), false, c1, () -> {
+					String code = cfg.exportShareCode(meta.name());
+					if (code != null) {
+						MinecraftClient.getInstance().keyboard.setClipboard(code);
+						PupsVisuals.get().getNotificationManager().push(Lang.t("Конфиги", "Configs"),
+							Lang.t("Код скопирован в буфер", "Share code copied"), NotificationManager.Type.SUCCESS, 1800L);
+					}
+				});
+				if (!"default".equalsIgnoreCase(meta.name())) {
+					addButton(ctx, mouseX, mouseY, btnX + 4.0f, by, 52.0f, 20.0f, Lang.t("Удалить", "Delete"), false, 0xFFE11D48, () -> {
+						cfg.deleteProfile(meta.name());
+						refreshProfiles();
+					});
+				}
+			}
+			cy += rowH + 5.0f;
 		}
 		ctx.disableScissor();
 	}
 
-	private void renderFooterTooltip(DrawContext ctx, ThemeManager theme, int c1) {
-		float fy = winY + winH - 21.0f;
-		Render2D.roundedRect(ctx, winX + 12.0f, fy, winW - 24.0f, 14.0f, 5.0f, ColorUtils.withAlpha(theme.getSurfaceDark(), 170));
-		String tip = hoverTooltip != null
-			? hoverTooltip
-			: "ЛКМ: переключить / изменить  •  ПКМ: бинд клавиши  •  G: быстрое меню";
-		FontRenderer2D.drawScaled(ctx, trimText(tip, winW - 42.0f, 0.74f), winX + 18.0f, fy + 3.5f, theme.getTextMuted(), 0.74f, FontRenderer2D.Weight.MEDIUM);
+	private void renderUtilitiesPage(DrawContext ctx, int mouseX, int mouseY, ThemeManager theme, int c1, int c2) {
+		ClickGuiModule gui = PupsVisuals.get().getModuleManager().get(ClickGuiModule.class);
+		maxSubpageScroll = 0.0f;
+		float y = bodyY;
+
+		FontRenderer2D.drawScaled(ctx, Lang.t("Инструменты и окна", "Tools & Windows"), bodyX, y + 1.0f, 0xFF8C90A6, 0.76f, FontRenderer2D.Weight.SEMIBOLD);
+		y += 14.0f;
+
+		float gap = 7.0f;
+		float cardW = (bodyW - gap * 3.0f) / 4.0f;
+		addToolCard(ctx, mouseX, mouseY, bodyX, y, cardW, 42.0f, Lang.t("HUD Редактор", "HUD Editor"), Lang.t("Позиции и сетка", "Positions & snap"), c1,
+			() -> MinecraftClient.getInstance().setScreen(new HudEditorScreen(this)));
+		addToolCard(ctx, mouseX, mouseY, bodyX + cardW + gap, y, cardW, 42.0f, Lang.t("Реплеи", "Replays"), Lang.t("Плеер MP4 / AVI клипов", "MP4 / AVI clip player"), c1,
+			() -> MinecraftClient.getInstance().setScreen(new ReplayViewerScreen(this)));
+		addToolCard(ctx, mouseX, mouseY, bodyX + (cardW + gap) * 2.0f, y, cardW, 42.0f, Lang.t("Скриншоты", "Screenshots"), Lang.t("Галерея снимков", "Shot gallery"), c1,
+			() -> MinecraftClient.getInstance().setScreen(new ScreenshotViewerScreen(this)));
+		addToolCard(ctx, mouseX, mouseY, bodyX + (cardW + gap) * 3.0f, y, cardW, 42.0f, "QuickWheel", Lang.t("Колесо доступа", "Quick radial wheel"), c1,
+			() -> MinecraftClient.getInstance().setScreen(new QuickWheelScreen()));
+
+		y += 52.0f;
+		if (gui != null) {
+			FontRenderer2D.drawScaled(ctx, Lang.t("Настройки меню (ClickGUI)", "Menu Settings (ClickGUI)"), bodyX, y, 0xFF8C90A6, 0.76f, FontRenderer2D.Weight.SEMIBOLD);
+			y += 14.0f;
+			Setting<?>[] menuSettings = {
+				gui.blurBackground,
+				gui.textShadow,
+				gui.customMenu,
+				gui.wallpaperPreset,
+				gui.animatedGradient
+			};
+			for (Setting<?> s : menuSettings) {
+				if (y + 28.0f > bodyY + bodyH + 4.0f) break;
+				settingHits.add(new SettingHit(s, bodyX, y, bodyW, 28.0f));
+				renderSettingRow(ctx, s, bodyX, y, bodyW, 28.0f, mouseX, mouseY, theme, c1, c2);
+				y += 33.0f;
+			}
+		}
 	}
 
-	private void drawSwitch(DrawContext ctx, float x, float y, float progress, int c1, int c2, ThemeManager theme) {
-		float w = 25.0f;
-		float h = 13.0f;
-		int bg = ColorUtils.lerp(ColorUtils.withAlpha(theme.getSurfaceDark(), 220), c1, progress);
-		int bg2 = ColorUtils.lerp(ColorUtils.withAlpha(theme.getSurfaceDark(), 220), c2, progress);
-		Render2D.roundedRectHorizontal(ctx, x, y, w, h, 6.5f, bg, bg2);
-		Render2D.roundedOutline(ctx, x, y, w, h, 6.5f, 0.7f, ColorUtils.withAlpha(theme.getBorder(), 110));
-		float kx = x + 6.5f + progress * (w - 13.0f);
-		Render2D.circle(ctx, kx, y + h * 0.5f, 4.6f, 0xFFFFFFFF);
+	private void addToolCard(DrawContext ctx, int mouseX, int mouseY, float x, float y, float w, float h, String title, String sub, int c1, Runnable action) {
+		RectHit hit = new RectHit(x, y, w, h);
+		boolean hov = hit.contains(mouseX, mouseY);
+		Render2D.roundedRect(ctx, x, y, w, h, 7.0f, hov ? 0xFF212232 : 0xFF171822);
+		Render2D.roundedOutline(ctx, x, y, w, h, 7.0f, 1.0f, hov ? ColorUtils.withAlpha(c1, 140) : 0x14FFFFFF);
+		FontRenderer2D.drawScaled(ctx, title, x + 10.0f, y + 9.0f, 0xFFF2F3F8, 0.80f, FontRenderer2D.Weight.BOLD);
+		FontRenderer2D.drawScaled(ctx, trimText(sub, w - 18.0f, 0.66f), x + 10.0f, y + 23.0f, 0xFF7B7F95, 0.66f, FontRenderer2D.Weight.MEDIUM);
+		actionHits.add(new ActionHit("tool_" + title, hit, action));
 	}
 
-	private void drawScrollbar(DrawContext ctx, float x, float y, float trackH, float scroll, float maxScroll, float totalH, int c1) {
-		float thumbH = Math.max(18.0f, trackH * (trackH / Math.max(trackH, totalH)));
-		float thumbY = y + (scroll / Math.max(1.0f, maxScroll)) * (trackH - thumbH);
-		Render2D.roundedRect(ctx, x, y, 2.2f, trackH, 1.1f, 0x33FFFFFF);
-		Render2D.roundedRect(ctx, x, thumbY, 2.2f, thumbH, 1.1f, ColorUtils.withAlpha(c1, 185));
+	private float addButton(DrawContext ctx, int mouseX, int mouseY, float x, float y, float w, float h, String label, boolean accentFill, int c1, Runnable action) {
+		RectHit hit = new RectHit(x, y, w, h);
+		boolean hov = hit.contains(mouseX, mouseY);
+		int bg = accentFill
+			? ColorUtils.withAlpha(c1, hov ? 220 : 185)
+			: (hov ? 0xFF27293B : 0xFF1F202E);
+		Render2D.roundedRect(ctx, x, y, w, h, 5.5f, bg);
+		Render2D.roundedOutline(ctx, x, y, w, h, 5.5f, 1.0f, accentFill ? ColorUtils.brighten(c1, 0.25f) : 0x18FFFFFF);
+		FontRenderer2D.drawCenteredScaled(ctx, label, x + w * 0.5f, y + (h - 7.5f) * 0.5f,
+			accentFill ? 0xFFFFFFFF : (hov ? 0xFFFFFFFF : 0xFFC5C9DB), 0.71f, FontRenderer2D.Weight.SEMIBOLD);
+		actionHits.add(new ActionHit("btn_" + label + "_" + Math.round(x), hit, action));
+		return x + w;
 	}
 
-	private float settingHeight(Setting<?> s) {
-		if (s instanceof BooleanSetting || s instanceof BindSetting) return 26.0f;
-		if (s instanceof NumberSetting) return 32.0f;
-		if (s instanceof ModeSetting || s instanceof StringSetting) return 38.0f;
-		if (s instanceof ColorSetting cs) return expandedColor == cs ? 102.0f : 26.0f;
-		return 26.0f;
+	private void renderFloatingDock(DrawContext ctx, int mouseX, int mouseY, ThemeManager theme, int c1) {
+		float dockW = 176.0f;
+		float dockH = 30.0f;
+		float dockX = winX + (winW - dockW) * 0.5f;
+		float dockY = winY + winH - 13.0f;
+
+		Render2D.glow(ctx, dockX - 1.0f, dockY - 1.0f, dockW + 2.0f, dockH + 2.0f, 9.0f, 8.0f, 0x68000000);
+		Render2D.roundedRect(ctx, dockX, dockY, dockW, dockH, 8.5f, 0xF513131D);
+		Render2D.roundedOutline(ctx, dockX, dockY, dockW, dockH, 8.5f, 1.0f, 0x1AFFFFFF);
+
+		float btnSize = 22.0f;
+		float gap = 10.0f;
+		float startX = dockX + (dockW - (5 * btnSize + 4 * gap)) * 0.5f;
+		float by = dockY + 4.0f;
+
+		String[] tips = {"Модули", "HUD Редактор", "Темы и пресеты", "Конфиги", "Инструменты"};
+		boolean[] actives = {
+			activePage == DockPage.MODULES,
+			false,
+			activePage == DockPage.THEMES,
+			activePage == DockPage.CONFIGS,
+			activePage == DockPage.UTILITIES
+		};
+
+		for (int i = 0; i < 5; i++) {
+			float bx = startX + i * (btnSize + gap);
+			RectHit hit = new RectHit(bx, by, btnSize, btnSize);
+			dockHits[i] = hit;
+			boolean hov = hit.contains(mouseX, mouseY);
+			boolean act = actives[i];
+
+			if (act) {
+				Render2D.roundedRect(ctx, bx, by, btnSize, btnSize, 5.5f, c1);
+			} else if (hov) {
+				Render2D.roundedRect(ctx, bx, by, btnSize, btnSize, 5.5f, 0x14FFFFFF);
+			}
+
+			int iconCol = act ? 0xFFFFFFFF : (hov ? 0xFFE2E4F0 : 0xFF7B7F94);
+			float icx = bx + btnSize * 0.5f;
+			float icy = by + btnSize * 0.5f;
+			switch (i) {
+				case 0 -> drawSlidersIcon(ctx, icx, icy, iconCol);
+				case 1 -> drawHudLayoutIcon(ctx, icx, icy, iconCol);
+				case 2 -> drawPaletteIcon(ctx, icx, icy, iconCol);
+				case 3 -> drawConfigsIcon(ctx, icx, icy, iconCol);
+				case 4 -> drawGearIcon(ctx, icx, icy, 3.8f, iconCol);
+			}
+
+			if (hov) {
+				hoverTooltip = Lang.tr(tips[i]);
+			}
+		}
+	}
+
+	private void renderTooltip(DrawContext ctx, int mouseX, int mouseY, String tip, ThemeManager theme) {
+		float tw = Math.min(260.0f, FontRenderer2D.widthScaled(tip, 0.70f, FontRenderer2D.Weight.MEDIUM) + 14.0f);
+		float tx = MathHelper.clamp(mouseX + 10.0f, 6.0f, width - tw - 6.0f);
+		float ty = MathHelper.clamp(mouseY - 22.0f, 6.0f, height - 22.0f);
+		Render2D.roundedRect(ctx, tx, ty, tw, 16.0f, 5.0f, 0xF212131C);
+		Render2D.roundedOutline(ctx, tx, ty, tw, 16.0f, 5.0f, 1.0f, 0x20FFFFFF);
+		FontRenderer2D.drawScaled(ctx, trimText(tip, tw - 12.0f, 0.70f), tx + 7.0f, ty + 4.5f,
+			theme.getTextPrimary(), 0.70f, FontRenderer2D.Weight.MEDIUM);
+	}
+
+	private static void drawSwitch(DrawContext ctx, float x, float y, float w, float h, float progress, int c1) {
+		float p = MathHelper.clamp(progress, 0.0f, 1.0f);
+		int track = ColorUtils.lerp(0xFF252635, c1, p);
+		int knob = ColorUtils.lerp(0xFF56596E, 0xFFFFFFFF, p);
+		Render2D.roundedRect(ctx, x, y, w, h, h * 0.5f, track);
+		float r = h * 0.36f;
+		float minCx = x + h * 0.5f;
+		float maxCx = x + w - h * 0.5f;
+		Render2D.circle(ctx, minCx + (maxCx - minCx) * p, y + h * 0.5f, r, knob);
+	}
+
+	private static void drawSearchIcon(DrawContext ctx, float cx, float cy, int col) {
+		Render2D.ring(ctx, cx - 1.0f, cy - 1.0f, 3.6f, 1.25f, col);
+		Render2D.circle(ctx, cx + 2.2f, cy + 2.2f, 0.85f, col);
+		Render2D.circle(ctx, cx + 3.4f, cy + 3.4f, 0.85f, col);
+		Render2D.circle(ctx, cx + 4.5f, cy + 4.5f, 0.80f, col);
+	}
+
+	private static void drawGearIcon(DrawContext ctx, float cx, float cy, float r, int col) {
+		Render2D.ring(ctx, cx, cy, r * 0.72f, 1.35f, col);
+		for (int i = 0; i < 6; i++) {
+			double a = i * (Math.PI / 3.0);
+			float tx = cx + (float) Math.cos(a) * (r + 0.6f);
+			float ty = cy + (float) Math.sin(a) * (r + 0.6f);
+			Render2D.circle(ctx, tx, ty, 0.95f, col);
+		}
+	}
+
+	private static void drawBackArrowIcon(DrawContext ctx, float cx, float cy, int col) {
+		Render2D.roundedRect(ctx, cx - 3.0f, cy - 0.6f, 7.0f, 1.2f, 0.5f, col);
+		Render2D.circle(ctx, cx - 3.2f, cy, 0.9f, col);
+		Render2D.circle(ctx, cx - 1.8f, cy - 1.5f, 0.85f, col);
+		Render2D.circle(ctx, cx - 1.8f, cy + 1.5f, 0.85f, col);
+	}
+
+	private static void drawSlidersIcon(DrawContext ctx, float cx, float cy, int col) {
+		Render2D.roundedRect(ctx, cx - 5.0f, cy - 2.8f, 10.0f, 1.2f, 0.6f, col);
+		Render2D.circle(ctx, cx + 1.8f, cy - 2.2f, 1.7f, col);
+		Render2D.roundedRect(ctx, cx - 5.0f, cy + 1.8f, 10.0f, 1.2f, 0.6f, col);
+		Render2D.circle(ctx, cx - 2.0f, cy + 2.4f, 1.7f, col);
+	}
+
+	private static void drawHudLayoutIcon(DrawContext ctx, float cx, float cy, int col) {
+		Render2D.roundedOutline(ctx, cx - 5.0f, cy - 4.2f, 10.0f, 8.4f, 1.8f, 1.15f, col);
+		Render2D.roundedRect(ctx, cx - 1.6f, cy - 3.2f, 1.1f, 6.4f, 0.3f, col);
+		Render2D.roundedRect(ctx, cx + 1.2f, cy - 3.2f, 1.1f, 6.4f, 0.3f, col);
+	}
+
+	private static void drawPaletteIcon(DrawContext ctx, float cx, float cy, int col) {
+		Render2D.ring(ctx, cx - 1.2f, cy - 0.5f, 3.3f, 1.2f, col);
+		Render2D.circle(ctx, cx + 2.4f, cy + 1.8f, 1.8f, col);
+	}
+
+	private static void drawConfigsIcon(DrawContext ctx, float cx, float cy, int col) {
+		Render2D.roundedOutline(ctx, cx - 4.8f, cy - 4.0f, 9.6f, 8.0f, 1.8f, 1.15f, col);
+		Render2D.roundedRect(ctx, cx - 2.8f, cy - 1.2f, 5.6f, 1.1f, 0.4f, col);
+		Render2D.roundedRect(ctx, cx - 2.8f, cy + 1.1f, 3.8f, 1.1f, 0.4f, col);
 	}
 
 	private List<Module> getFilteredModules() {
-		ModuleManager mm = PupsVisuals.get().getModuleManager();
-		if (!searchQuery.isBlank()) {
+		List<Module> source = searchQuery.isEmpty()
+			? new ArrayList<>(PupsVisuals.get().getModuleManager().getByCategory(selectedCategory))
+			: new ArrayList<>(PupsVisuals.get().getModuleManager().getModules());
+
+		if (!searchQuery.isEmpty()) {
 			String q = searchQuery.toLowerCase(Locale.ROOT).trim();
-			List<Module> res = new ArrayList<>();
-			for (Module m : mm.getModules()) {
-				if (m.getName().toLowerCase(Locale.ROOT).contains(q)
-					|| m.getDescription().toLowerCase(Locale.ROOT).contains(q)) {
-					res.add(m);
-				}
-			}
-			return res;
+			source.removeIf(m ->
+				!m.getName().toLowerCase(Locale.ROOT).contains(q)
+					&& !m.getDescription().toLowerCase(Locale.ROOT).contains(q)
+					&& !Lang.tr(m.getDescription()).toLowerCase(Locale.ROOT).contains(q));
 		}
-		return mm.getByCategory(selectedCategory);
+
+		source.sort(Comparator.comparing(Module::getName, String.CASE_INSENSITIVE_ORDER));
+		return source;
 	}
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double hAmount, double vAmount) {
-		float step = (float) (-vAmount * 20.0);
-		if (configsTab) {
-			configScroll += step;
-			return true;
-		}
-		float mx = winX + 134.0f;
-		float mw = 188.0f;
-		if (mouseX >= mx && mouseX <= mx + mw) {
-			moduleScroll += step;
-		} else if (mouseX > mx + mw) {
-			settingsScroll += step;
+		float delta = (float) vAmount * 18.0f;
+		if (activePage == DockPage.MODULES) {
+			if (editingModule == null) {
+				listScroll = MathHelper.clamp(listScroll - delta, 0.0f, maxListScroll);
+			} else {
+				settingsScroll = MathHelper.clamp(settingsScroll - delta, 0.0f, maxSettingsScroll);
+			}
+		} else {
+			subpageScroll = MathHelper.clamp(subpageScroll - delta, 0.0f, maxSubpageScroll);
 		}
 		return true;
 	}
@@ -736,342 +1107,264 @@ public class ClickGuiScreen extends Screen {
 
 		searchFocused = false;
 		configInputFocused = false;
-		editingStringSetting = null;
+		editingString = null;
 
-		float hy = winY + 10.0f;
-		float searchW = 148.0f;
-		float searchX = winX + winW - searchW - 158.0f;
-		float searchY = hy + 2.0f;
-		float hudBtnX = winX + winW - 84.0f;
-		float shotBtnX = hudBtnX - 66.0f;
-
-		if (btn == 0 && inRect(mx, my, searchX, searchY, searchW, 20.0f)) {
-			if (!searchQuery.isEmpty() && mx >= searchX + searchW - 16.0f) {
-				searchQuery = "";
-				moduleScroll = 0.0f;
-			} else {
-				searchFocused = true;
-			}
-			return true;
-		}
-		if (btn == 0 && inRect(mx, my, shotBtnX, searchY, 60.0f, 20.0f)) {
-			MinecraftClient.getInstance().setScreen(new ScreenshotViewerScreen(this));
-			return true;
-		}
-		if (btn == 0 && inRect(mx, my, hudBtnX, searchY, 72.0f, 20.0f)) {
-			MinecraftClient.getInstance().setScreen(new HudEditorScreen(this));
-			return true;
-		}
-
-		// Sidebar clicks
-		float sbX = winX + 12.0f;
-		float sbY = winY + 46.0f;
-		float sbW = 114.0f;
-		float sbH = winH - 72.0f;
-
-		Category[] cats = Category.values();
-		for (int i = 0; i < cats.length; i++) {
-			float cy = sbY + 6.0f + i * 28.0f;
-			if (btn == 0 && inRect(mx, my, sbX + 5.0f, cy, sbW - 10.0f, 24.0f)) {
-				searchQuery = "";
-				selectCategory(cats[i]);
-				return true;
-			}
-		}
-
-		float cfgBtnY = sbY + sbH - 29.0f;
-		if (btn == 0 && inRect(mx, my, sbX + 5.0f, cfgBtnY, sbW - 10.0f, 24.0f)) {
-			openConfigsTab();
-			return true;
-		}
-
-		float qpY1 = cfgBtnY - 39.0f;
-		float qpY2 = cfgBtnY - 20.0f;
-		String[] quicks = {"default", "white", "pvp", "chill"};
-		float qw = (sbW - 13.0f) * 0.5f;
-		for (int i = 0; i < 4; i++) {
-			float qx = sbX + 5.0f + (i % 2) * (qw + 3.0f);
-			float qy = (i < 2) ? qpY1 : qpY2;
-			if (btn == 0 && inRect(mx, my, qx, qy, qw, 16.5f)) {
-				switchProfileAndNotify(quicks[i]);
-				return true;
-			}
-		}
-
-		if (configsTab) {
-			return handleConfigsClick(mx, my, btn);
-		}
-
-		// Modules column
-		float modX = winX + 134.0f;
-		float modY = winY + 46.0f;
-		float modW = 188.0f;
-		float modH = winH - 72.0f;
-		List<Module> list = getFilteredModules();
-		float cardH = 38.0f;
-		if (inRect(mx, my, modX, modY, modW, modH)) {
-			for (int i = 0; i < list.size(); i++) {
-				Module m = list.get(i);
-				float cy = modY + 5.0f + i * cardH - moduleScroll;
-				if (!inRect(mx, my, modX + 5.0f, cy, modW - 12.0f, cardH - 4.0f)) continue;
-
-				if (btn == 1) {
-					bindingModule = (bindingModule == m) ? null : m;
+		// Bottom floating dock always handles clicks first
+		if (btn == 0) {
+			for (int i = 0; i < dockHits.length; i++) {
+				if (dockHits[i] != null && dockHits[i].contains(mx, my)) {
+					editingModule = null;
+					bindingModule = null;
+					bindingSetting = null;
+					subpageScroll = 0.0f;
+					switch (i) {
+						case 0 -> activePage = DockPage.MODULES;
+						case 1 -> MinecraftClient.getInstance().setScreen(new HudEditorScreen(this));
+						case 2 -> activePage = DockPage.THEMES;
+						case 3 -> {
+							refreshProfiles();
+							activePage = DockPage.CONFIGS;
+						}
+						case 4 -> activePage = DockPage.UTILITIES;
+					}
 					return true;
 				}
-				if (btn == 0) {
-					float swX = modX + modW - 38.0f;
-					if (mx >= swX - 4.0f) {
-						m.toggle();
-					} else {
-						selectedModule = m;
+			}
+		}
+
+		// Top bar controls
+		if (btn == 0 && searchBtnHit.contains(mx, my)) {
+			searchOpen = !searchOpen;
+			searchFocused = searchOpen;
+			if (!searchOpen) searchQuery = "";
+			listScroll = 0.0f;
+			return true;
+		}
+		if (btn == 0 && langBtnHit.contains(mx, my)) {
+			Lang.toggle();
+			return true;
+		}
+		if (btn == 0 && searchFieldHit.contains(mx, my)) {
+			searchOpen = true;
+			searchFocused = true;
+			return true;
+		}
+		if (btn == 0 && gearBtnHit.contains(mx, my)) {
+			editingModule = null;
+			activePage = activePage == DockPage.UTILITIES ? DockPage.MODULES : DockPage.UTILITIES;
+			subpageScroll = 0.0f;
+			return true;
+		}
+		if (btn == 0 && avatarHit.contains(mx, my)) {
+			refreshProfiles();
+			activePage = DockPage.CONFIGS;
+			editingModule = null;
+			return true;
+		}
+
+		// Category header tabs
+		if (btn == 0) {
+			for (CategoryTabHit hit : categoryHits) {
+				if (hit.rect.contains(mx, my)) {
+					selectedCategory = hit.category;
+					activePage = DockPage.MODULES;
+					editingModule = null;
+					bindingModule = null;
+					bindingSetting = null;
+					expandedColor = null;
+					listScroll = 0.0f;
+					settingsScroll = 0.0f;
+					return true;
+				}
+			}
+		}
+
+		// Body clicks clipped to body bounds
+		if (mx < bodyX || mx > bodyX + bodyW || my < bodyY || my > bodyY + bodyH) {
+			return super.mouseClicked(click, doubled);
+		}
+
+		if (activePage == DockPage.MODULES && editingModule == null) {
+			for (ModuleCardHit hit : moduleHits) {
+				if (hit.card.contains(mx, my)) {
+					if (btn == 1) {
+						bindingModule = (bindingModule == hit.module) ? null : hit.module;
+						return true;
+					}
+					if (btn == 0 && hit.dots.contains(mx, my)) {
+						editingModule = hit.module;
 						settingsScroll = 0.0f;
 						expandedColor = null;
+						bindingModule = null;
+						return true;
 					}
+					if (btn == 2) {
+						editingModule = hit.module;
+						settingsScroll = 0.0f;
+						expandedColor = null;
+						return true;
+					}
+					if (btn == 0) {
+						hit.module.toggle();
+						PupsVisuals.get().getConfigManager().save(PupsVisuals.get().getActiveProfile());
+						return true;
+					}
+				}
+			}
+			return super.mouseClicked(click, doubled);
+		}
+
+		if (activePage == DockPage.MODULES && editingModule != null) {
+			if (btn == 0 && backBtnHit.contains(mx, my)) {
+				editingModule = null;
+				expandedColor = null;
+				bindingModule = null;
+				bindingSetting = null;
+				return true;
+			}
+			if (btn == 0 && detailToggleHit.contains(mx, my)) {
+				editingModule.toggle();
+				PupsVisuals.get().getConfigManager().save(PupsVisuals.get().getActiveProfile());
+				return true;
+			}
+			if (btn == 0 && detailBindHit.contains(mx, my)) {
+				bindingModule = (bindingModule == editingModule) ? null : editingModule;
+				bindingSetting = null;
+				return true;
+			}
+			if (handleSettingClick(mx, my, btn)) return true;
+			return super.mouseClicked(click, doubled);
+		}
+
+		if (activePage == DockPage.CONFIGS && btn == 0 && configInputHit.contains(mx, my)) {
+			configInputFocused = true;
+			return true;
+		}
+
+		if (btn == 0) {
+			for (ActionHit ah : actionHits) {
+				if (ah.rect.contains(mx, my)) {
+					ah.action.run();
 					return true;
 				}
 			}
-		}
-
-		// Settings inspector
-		if (selectedModule != null) {
-			float ix = winX + 330.0f;
-			float iy = winY + 46.0f;
-			float iw = winX + winW - 12.0f - ix;
-			float ih = winH - 72.0f;
-
-			// Status pill in header of inspector
-			float pillX = ix + iw - 49.0f;
-			if (btn == 0 && inRect(mx, my, pillX, iy + 10.0f, 36.0f, 14.0f)) {
-				selectedModule.toggle();
-				return true;
-			}
-
-			float bodyY = iy + 55.0f;
-			if (inRect(mx, my, ix, bodyY, iw, iy + ih - bodyY)) {
-				float curY = bodyY + 2.0f - settingsScroll;
-				float cardW = iw - 18.0f;
-				float cardX = ix + 7.0f;
-				for (Setting<?> s : selectedModule.getSettings()) {
-					if (!s.isVisible()) continue;
-					float sh = settingHeight(s);
-					if (inRect(mx, my, cardX, curY, cardW, sh)) {
-						return handleSettingClick(s, mx, my, btn, cardX, curY, cardW);
-					}
-					curY += sh + 5.0f;
-				}
-			}
+			if (handleSettingClick(mx, my, btn)) return true;
 		}
 
 		return super.mouseClicked(click, doubled);
 	}
 
-	private boolean handleConfigsClick(double mx, double my, int btn) {
-		if (btn != 0) return false;
-		float cx = winX + 134.0f;
-		float cy = winY + 46.0f;
-		float cw = winX + winW - 12.0f - cx;
+	private boolean handleSettingClick(double mx, double my, int btn) {
+		for (SettingHit hit : settingHits) {
+			if (my < hit.y || my > hit.y + hit.h || mx < hit.x || mx > hit.x + hit.w) continue;
+			Setting<?> s = hit.setting;
 
-		ConfigManager cfg = PupsVisuals.get().getConfigManager();
-		NotificationManager notify = PupsVisuals.get().getNotificationManager();
-
-		// Row 1: Folder & Import from clipboard
-		float r1Y = cy + 8.0f;
-		float impClipX = cx + cw - 94.0f;
-		float folderX = impClipX - 60.0f;
-		if (inRect(mx, my, folderX, r1Y, 54.0f, 20.0f)) {
-			cfg.openFolder();
-			notify.push("Конфиги", "Папка config/pupsvisuals открыта", NotificationManager.Type.INFO, 1800L);
-			return true;
-		}
-		if (inRect(mx, my, impClipX, r1Y, 84.0f, 20.0f)) {
-			String clip = MinecraftClient.getInstance().keyboard.getClipboard();
-			String name = configNameInput.isBlank() ? ("shared_" + (cachedProfiles.size() + 1)) : configNameInput;
-			String imported = cfg.importShareCode(name, clip);
-			if (imported != null) {
-				PupsVisuals.get().switchProfile(imported);
-				refreshProfiles();
-				notify.push("Конфиг", "Импортирован профиль: " + imported, NotificationManager.Type.SUCCESS, 2200L);
-			} else {
-				notify.push("Конфиг", "Буфер не содержит PUPSCFG или JSON", NotificationManager.Type.DISABLE, 2200L);
-			}
-			return true;
-		}
-
-		// Row 2: Built-in quick presets
-		float r2Y = cy + 33.0f;
-		String[] pKeys = {"default", "white", "pvp", "chill"};
-		float px = cx + 62.0f;
-		float pw = (cw - 72.0f - 15.0f) / 4.0f;
-		for (int i = 0; i < 4; i++) {
-			float bx = px + i * (pw + 5.0f);
-			if (inRect(mx, my, bx, r2Y, pw, 19.0f)) {
-				switchProfileAndNotify(pKeys[i]);
+			if (s instanceof BooleanSetting bs && btn == 0) {
+				bs.toggle();
+				onSettingChanged();
 				return true;
 			}
-		}
-
-		// Row 3: Name input + Create
-		float r3Y = cy + 57.0f;
-		float inputX = cx + 10.0f;
-		float inputW = cw - 118.0f;
-		if (inRect(mx, my, inputX, r3Y, inputW, 22.0f)) {
-			configInputFocused = true;
-			return true;
-		}
-		float saveX = inputX + inputW + 6.0f;
-		if (inRect(mx, my, saveX, r3Y, 92.0f, 22.0f)) {
-			String name = configNameInput.isBlank() ? ("custom_" + (cachedProfiles.size() + 1)) : ConfigManager.sanitize(configNameInput);
-			PupsVisuals.get().switchProfile(name);
-			cfg.save(name);
-			configNameInput = "";
-			refreshProfiles();
-			notify.push("Конфиг", "Создан профиль: " + name, NotificationManager.Type.SUCCESS, 2000L);
-			return true;
-		}
-
-		// Profile rows
-		float listY = cy + 85.0f;
-		float rowH = 38.0f;
-		for (int i = 0; i < cachedProfiles.size(); i++) {
-			ConfigManager.ProfileMeta pm = cachedProfiles.get(i);
-			float ry = listY + i * rowH - configScroll;
-			if (!inRect(mx, my, cx + 10.0f, ry, cw - 24.0f, rowH - 5.0f)) continue;
-
-			boolean canDelete = !"default".equalsIgnoreCase(pm.name());
-			float right = cx + cw - 20.0f;
-			if (canDelete) {
-				float delX = right - 44.0f;
-				if (inRect(mx, my, delX, ry + 7.5f, 42.0f, 18.0f)) {
-					if (pm.name().equalsIgnoreCase(PupsVisuals.get().getActiveProfile())) {
-						PupsVisuals.get().switchProfile("default");
-					}
-					cfg.deleteProfile(pm.name());
-					refreshProfiles();
-					notify.push("Конфиг", "Профиль удалён: " + pm.name(), NotificationManager.Type.INFO, 1800L);
+			if (s instanceof NumberSetting ns && btn == 0) {
+				sliderTrackX = hit.x + 10.0f;
+				sliderTrackW = Math.max(1.0f, hit.w - 20.0f);
+				draggingSlider = ns;
+				ns.setFromNormalized(MathHelper.clamp((mx - sliderTrackX) / sliderTrackW, 0.0, 1.0));
+				onSettingChanged();
+				return true;
+			}
+			if (s instanceof ModeSetting ms) {
+				if (btn == 1) {
+					ms.cycle(-1);
+				} else if (btn == 0) {
+					float pillW = Math.min(180.0f, Math.max(78.0f, FontRenderer2D.widthScaled(Lang.tr(ms.getValue()), 0.74f, FontRenderer2D.Weight.SEMIBOLD) + 28.0f));
+					float px = hit.x + hit.w - pillW - 9.0f;
+					ms.cycle(mx < px + pillW * 0.35f ? -1 : 1);
+				}
+				onSettingChanged();
+				return true;
+			}
+			if (s instanceof StringSetting ss && btn == 0) {
+				editingString = ss;
+				return true;
+			}
+			if (s instanceof BindSetting bs && btn == 0) {
+				bindingSetting = (bindingSetting == bs) ? null : bs;
+				bindingModule = null;
+				return true;
+			}
+			if (s instanceof ColorSetting cs && btn == 0) {
+				if (my <= hit.y + 27.0f) {
+					expandedColor = (expandedColor == cs) ? null : cs;
 					return true;
 				}
-				right = delX - 4.0f;
-			}
-
-			float codeX = right - 34.0f;
-			if (inRect(mx, my, codeX, ry + 7.5f, 34.0f, 18.0f)) {
-				String code = cfg.exportShareCode(pm.name());
-				if (code != null) {
-					MinecraftClient.getInstance().keyboard.setClipboard(code);
-					notify.push("Конфиг", "Share-код скопирован (" + pm.name() + ")", NotificationManager.Type.SUCCESS, 2000L);
+				if (expandedColor == cs) {
+					float rbx = svBoxX + svBoxW + 8.0f;
+					float rbw = (hit.w - 20.0f) - svBoxW - 8.0f;
+					if (mx >= rbx && mx <= rbx + rbw && my >= svBoxY && my <= svBoxY + 20.0f) {
+						cs.setRainbow(!cs.isRainbow());
+						onSettingChanged();
+						return true;
+					}
+					if (my >= svBoxY && my <= svBoxY + svBoxH && mx >= svBoxX && mx <= svBoxX + svBoxW) {
+						colorDragChannel = 1;
+					} else if (my >= svBoxY + 46.0f && my <= svBoxY + 56.0f) {
+						colorDragChannel = 2;
+					} else if (my >= svBoxY + 56.0f && my <= svBoxY + 67.0f) {
+						colorDragChannel = 3;
+					}
+					if (colorDragChannel != 0) {
+						updateColorFromMouse(mx, my);
+						return true;
+					}
 				}
-				return true;
-			}
-
-			float copyX = codeX - 44.0f;
-			if (inRect(mx, my, copyX, ry + 7.5f, 40.0f, 18.0f)) {
-				String dstName = ConfigManager.sanitize(pm.name() + "_copy");
-				if (cfg.duplicateProfile(pm.name(), dstName)) {
-					refreshProfiles();
-					notify.push("Конфиг", "Скопирован в " + dstName, NotificationManager.Type.SUCCESS, 1800L);
-				}
-				return true;
-			}
-
-			float updX = copyX - 44.0f;
-			if (inRect(mx, my, updX, ry + 7.5f, 40.0f, 18.0f)) {
-				cfg.save(pm.name());
-				refreshProfiles();
-				notify.push("Конфиг", "Обновлён: " + pm.name(), NotificationManager.Type.SUCCESS, 1800L);
-				return true;
-			}
-
-			float loadX = updX - 58.0f;
-			if (inRect(mx, my, loadX, ry + 7.5f, 54.0f, 18.0f)) {
-				switchProfileAndNotify(pm.name());
-				refreshProfiles();
-				return true;
 			}
 		}
 		return false;
 	}
 
-	private void switchProfileAndNotify(String name) {
-		PupsVisuals.get().switchProfile(name);
-		refreshProfiles();
-		PupsVisuals.get().getNotificationManager().push("Конфиг", "Активен профиль: " + name, NotificationManager.Type.SUCCESS, 1800L);
-	}
-
-	private boolean handleSettingClick(Setting<?> s, double mx, double my, int btn, float x, float y, float w) {
-		if (s instanceof BooleanSetting bs && btn == 0) {
-			bs.toggle();
-			onSettingChanged();
-			return true;
-		}
-		if (s instanceof NumberSetting ns && btn == 0) {
-			sliderTrackX = x + 9.0f;
-			sliderTrackW = w - 18.0f;
-			draggingSlider = ns;
-			ns.setFromNormalized(MathHelper.clamp((mx - sliderTrackX) / Math.max(1.0f, sliderTrackW), 0.0, 1.0));
-			onSettingChanged();
-			return true;
-		}
-		if (s instanceof ModeSetting ms && btn == 0) {
-			float selX = x + 7.0f;
-			float selW = w - 14.0f;
-			int dir = (mx < selX + selW * 0.4f) ? -1 : 1;
-			ms.cycle(dir);
-			onSettingChanged();
-			return true;
-		}
-		if (s instanceof StringSetting str && btn == 0) {
-			editingStringSetting = str;
-			return true;
-		}
-		if (s instanceof BindSetting bs && btn == 0) {
-			listeningBindSetting = (listeningBindSetting == bs) ? null : bs;
-			return true;
-		}
-		if (s instanceof ColorSetting cs && btn == 0) {
-			float rgbX = x + w - 54.0f;
-			if (my <= y + 23.0f) {
-				if (mx >= rgbX && mx < rgbX + 25.0f) {
-					cs.setRainbow(!cs.isRainbow());
-					onSettingChanged();
-				} else {
-					expandedColor = (expandedColor == cs) ? null : cs;
-				}
+	@Override
+	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+		if (click.button() == 0) {
+			if (draggingSlider != null) {
+				draggingSlider.setFromNormalized(MathHelper.clamp((click.x() - sliderTrackX) / Math.max(1.0f, sliderTrackW), 0.0, 1.0));
+				onSettingChanged();
 				return true;
 			}
-			if (expandedColor == cs) {
-				if (my >= pickerBoxY && my <= pickerBoxY + pickerBoxH) colorDragChannel = 1;
-				else if (my >= hueBarY - 2.0f && my <= hueBarY + 8.0f) colorDragChannel = 2;
-				else if (my >= alphaBarY - 2.0f && my <= alphaBarY + 8.0f) colorDragChannel = 3;
-				updateColorFromMouse((int) mx, (int) my);
+			if (colorDragChannel != 0 && expandedColor != null) {
+				updateColorFromMouse(click.x(), click.y());
 				return true;
 			}
 		}
-		return false;
+		return super.mouseDragged(click, deltaX, deltaY);
 	}
 
-	private void updateColorFromMouse(int mx, int my) {
+	private void updateColorFromMouse(double mx, double my) {
 		if (expandedColor == null) return;
-		float[] hsb = argbToHsb(expandedColor.getValue());
-		int alpha = ColorUtils.alpha(expandedColor.getValue());
-		float nx = MathHelper.clamp((mx - pickerBoxX) / Math.max(1.0f, pickerBoxW), 0.0f, 1.0f);
-		float ny = MathHelper.clamp((my - pickerBoxY) / Math.max(1.0f, pickerBoxH), 0.0f, 1.0f);
+		int cur = expandedColor.getValue();
+		float[] hsb = Color.RGBtoHSB(ColorUtils.red(cur), ColorUtils.green(cur), ColorUtils.blue(cur), null);
+		int alpha = ColorUtils.alpha(cur);
 
 		if (colorDragChannel == 1) {
-			hsb[1] = nx;
-			hsb[2] = 1.0f - ny;
+			float sat = (float) MathHelper.clamp((mx - svBoxX) / Math.max(1.0f, svBoxW), 0.0, 1.0);
+			float bri = 1.0f - (float) MathHelper.clamp((my - svBoxY) / Math.max(1.0f, svBoxH), 0.0, 1.0);
+			expandedColor.setRainbow(false);
+			expandedColor.setValue(ColorUtils.hsbToRgb(hsb[0], sat, bri, alpha));
 		} else if (colorDragChannel == 2) {
-			hsb[0] = nx;
+			float hue = (float) MathHelper.clamp((mx - hueBarX) / Math.max(1.0f, hueBarW), 0.0, 0.999);
+			expandedColor.setRainbow(false);
+			expandedColor.setValue(ColorUtils.hsbToRgb(hue, hsb[1], hsb[2], alpha));
 		} else if (colorDragChannel == 3) {
-			alpha = Math.max(20, Math.round(nx * 255.0f));
+			float a = (float) MathHelper.clamp((mx - alphaBarX) / Math.max(1.0f, alphaBarW), 0.05, 1.0);
+			expandedColor.setValue(ColorUtils.withAlpha(cur, a));
 		}
-		expandedColor.setValue(ColorUtils.hsbToRgb(hsb[0], hsb[1], hsb[2], alpha));
 		onSettingChanged();
 	}
 
 	private void onSettingChanged() {
 		ClickGuiModule gui = PupsVisuals.get().getModuleManager().get(ClickGuiModule.class);
-		if (gui != null) gui.syncThemeToManager();
+		if (gui != null) {
+			gui.syncThemeToManager();
+		}
 	}
 
 	@Override
@@ -1084,8 +1377,9 @@ public class ClickGuiScreen extends Screen {
 	@Override
 	public boolean keyPressed(KeyInput input) {
 		int key = input.key();
+
 		if (bindingModule != null) {
-			if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_BACKSPACE) {
+			if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_BACKSPACE || key == GLFW.GLFW_KEY_DELETE) {
 				bindingModule.setKeyCode(-1);
 			} else {
 				bindingModule.setKeyCode(key);
@@ -1093,34 +1387,35 @@ public class ClickGuiScreen extends Screen {
 			bindingModule = null;
 			return true;
 		}
-		if (listeningBindSetting != null) {
-			if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_BACKSPACE) {
-				listeningBindSetting.setKey(-1);
+		if (bindingSetting != null) {
+			if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_BACKSPACE || key == GLFW.GLFW_KEY_DELETE) {
+				bindingSetting.setKey(-1);
 			} else {
-				listeningBindSetting.setKey(key);
+				bindingSetting.setKey(key);
 			}
-			listeningBindSetting = null;
+			bindingSetting = null;
+			onSettingChanged();
 			return true;
 		}
 
 		boolean ctrl = (input.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0;
-		if (editingStringSetting != null) {
+		if (editingString != null) {
 			if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER) {
-				editingStringSetting = null;
+				editingString = null;
 				return true;
 			}
 			if (ctrl && key == GLFW.GLFW_KEY_V) {
 				String clip = MinecraftClient.getInstance().keyboard.getClipboard();
-				if (clip != null) {
-					editingStringSetting.setValue(editingStringSetting.getValue() + clip.replace("\n", " "));
+				if (clip != null && !clip.isEmpty()) {
+					editingString.setValue(editingString.getValue() + clip.replace("\n", "").replace("\r", ""));
 					onSettingChanged();
 				}
 				return true;
 			}
 			if (key == GLFW.GLFW_KEY_BACKSPACE) {
-				String cur = editingStringSetting.getValue();
+				String cur = editingString.getValue();
 				if (!cur.isEmpty()) {
-					editingStringSetting.setValue(cur.substring(0, cur.length() - 1));
+					editingString.setValue(cur.substring(0, cur.length() - 1));
 					onSettingChanged();
 				}
 				return true;
@@ -1139,18 +1434,32 @@ public class ClickGuiScreen extends Screen {
 		}
 
 		if (searchFocused) {
-			if (key == GLFW.GLFW_KEY_ESCAPE) {
+			if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER) {
 				searchFocused = false;
+				if (key == GLFW.GLFW_KEY_ESCAPE && searchQuery.isEmpty()) {
+					searchOpen = false;
+				}
 				return true;
 			}
 			if (key == GLFW.GLFW_KEY_BACKSPACE && !searchQuery.isEmpty()) {
 				searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
-				moduleScroll = 0.0f;
+				listScroll = 0.0f;
 				return true;
 			}
 		}
 
+		if (key == GLFW.GLFW_KEY_F && ctrl) {
+			searchOpen = true;
+			searchFocused = true;
+			return true;
+		}
+
 		if (key == GLFW.GLFW_KEY_ESCAPE) {
+			if (editingModule != null) {
+				editingModule = null;
+				expandedColor = null;
+				return true;
+			}
 			close();
 			return true;
 		}
@@ -1161,8 +1470,8 @@ public class ClickGuiScreen extends Screen {
 	public boolean charTyped(CharInput input) {
 		if (!input.isValidChar()) return false;
 		String s = input.asString();
-		if (editingStringSetting != null) {
-			editingStringSetting.setValue(editingStringSetting.getValue() + s);
+		if (editingString != null) {
+			editingString.setValue(editingString.getValue() + s);
 			onSettingChanged();
 			return true;
 		}
@@ -1175,83 +1484,24 @@ public class ClickGuiScreen extends Screen {
 		if (searchFocused) {
 			if (searchQuery.length() < 28) {
 				searchQuery += s;
-				moduleScroll = 0.0f;
+				listScroll = 0.0f;
 			}
 			return true;
 		}
 		return super.charTyped(input);
 	}
 
-	private static String categoryIcon(Category cat) {
-		return switch (cat) {
-			case HUD -> "◈";
-			case COMBAT -> "⚔";
-			case WORLD -> "✦";
-			case PLAYER -> "♟";
-			case THEME -> "☀";
-		};
-	}
-
-	private static String keyName(int keyCode) {
-		if (keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) return "RSHIFT";
-		if (keyCode == GLFW.GLFW_KEY_LEFT_SHIFT) return "LSHIFT";
-		if (keyCode == GLFW.GLFW_KEY_RIGHT_CONTROL) return "RCTRL";
-		if (keyCode == GLFW.GLFW_KEY_LEFT_ALT) return "LALT";
-		return InputUtil.Type.KEYSYM.createFromCode(keyCode).getLocalizedText().getString().toUpperCase(Locale.ROOT);
-	}
-
-	private static String trimText(String txt, float maxW, float scale) {
-		if (FontRenderer2D.widthScaled(txt, scale, FontRenderer2D.Weight.MEDIUM) <= maxW) return txt;
-		String s = txt;
-		while (s.length() > 1 && FontRenderer2D.widthScaled(s + "…", scale, FontRenderer2D.Weight.MEDIUM) > maxW) {
+	private static String trimText(String text, float maxWidth, float scale) {
+		if (text == null || text.isEmpty()) return "";
+		if (FontRenderer2D.widthScaled(text, scale, FontRenderer2D.Weight.MEDIUM) <= maxWidth) return text;
+		String s = text;
+		while (s.length() > 1 && FontRenderer2D.widthScaled(s + "..", scale, FontRenderer2D.Weight.MEDIUM) > maxWidth) {
 			s = s.substring(0, s.length() - 1);
 		}
-		return s + "…";
-	}
-
-	private static List<String> wrapText(String txt, float maxW, float scale, int maxLines) {
-		List<String> lines = new ArrayList<>();
-		if (txt == null || txt.isBlank()) return lines;
-		String[] words = txt.split("\\s+");
-		StringBuilder cur = new StringBuilder();
-		for (String w : words) {
-			String cand = cur.isEmpty() ? w : cur + " " + w;
-			if (FontRenderer2D.widthScaled(cand, scale, FontRenderer2D.Weight.MEDIUM) > maxW && !cur.isEmpty()) {
-				lines.add(cur.toString());
-				if (lines.size() >= maxLines) return lines;
-				cur = new StringBuilder(w);
-			} else {
-				cur = new StringBuilder(cand);
-			}
-		}
-		if (!cur.isEmpty() && lines.size() < maxLines) lines.add(cur.toString());
-		return lines;
-	}
-
-	private static float[] argbToHsb(int argb) {
-		int r = (argb >> 16) & 0xFF;
-		int g = (argb >> 8) & 0xFF;
-		int b = argb & 0xFF;
-		int max = Math.max(r, Math.max(g, b));
-		int min = Math.min(r, Math.min(g, b));
-		float v = max / 255.0f;
-		float s = max == 0 ? 0.0f : (max - min) / (float) max;
-		float h = 0.0f;
-		if (max != min) {
-			float d = max - min;
-			if (max == r) h = (g - b) / d + (g < b ? 6.0f : 0.0f);
-			else if (max == g) h = (b - r) / d + 2.0f;
-			else h = (r - g) / d + 4.0f;
-			h /= 6.0f;
-		}
-		return new float[]{h, s, v};
+		return s + "..";
 	}
 
 	private static boolean blink() {
-		return ((System.currentTimeMillis() / 500L) & 1L) == 0L;
-	}
-
-	private static boolean inRect(double mx, double my, float x, float y, float w, float h) {
-		return mx >= x && mx <= x + w && my >= y && my <= y + h;
+		return ((System.currentTimeMillis() / 480L) & 1L) == 0L;
 	}
 }

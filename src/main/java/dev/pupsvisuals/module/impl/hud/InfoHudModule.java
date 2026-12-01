@@ -82,24 +82,23 @@ public class InfoHudModule extends Module {
 		String subStr = sub.toString();
 		float w1 = FontRenderer2D.widthScaled(topStr, 0.84f, FontRenderer2D.Weight.SEMIBOLD);
 		float w2 = subStr.isEmpty() ? 0.0f : FontRenderer2D.widthScaled(subStr, 0.72f, FontRenderer2D.Weight.MEDIUM);
-		float width = Math.max(w1, w2) + 18.0f;
-		float height = subStr.isEmpty() ? 20.0f : 31.0f;
+		float width = Math.max(w1, w2) + 14.0f;
+		float height = subStr.isEmpty() ? 17.0f : 27.0f;
 
 		bounds.setWidth(width);
 		bounds.setHeight(height);
 
 		int accent = theme.getAccent(2);
 		Render2D.glassCard(
-			ctx, x, y, width, height, Math.min(theme.getCornerRadius(), 7.0f),
+			ctx, x, y, width, height, Math.min(theme.getCornerRadius(), 6.5f),
 			theme.getSurfaceDark(), theme.getSurfaceCard(),
-			ColorUtils.withAlpha(accent, 90),
-			ColorUtils.withAlpha(accent, Math.round(35 * theme.getGlowIntensity())),
-			7.0f
+			ColorUtils.withAlpha(accent, 75),
+			0, 0.0f
 		);
 
-		FontRenderer2D.drawScaled(ctx, topStr, x + 9.0f, y + 5.5f, 0.84f, theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
+		FontRenderer2D.drawScaled(ctx, topStr, x + 7.0f, y + 4.5f, 0.82f, theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
 		if (!subStr.isEmpty()) {
-			FontRenderer2D.drawScaled(ctx, subStr, x + 9.0f, y + 17.0f, 0.72f, accent, FontRenderer2D.Weight.MEDIUM, false);
+			FontRenderer2D.drawScaled(ctx, subStr, x + 7.0f, y + 15.0f, 0.70f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM, false);
 		}
 	}
 }

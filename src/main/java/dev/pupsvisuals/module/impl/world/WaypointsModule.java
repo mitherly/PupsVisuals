@@ -75,7 +75,7 @@ public class WaypointsModule extends Module {
 		boolean dead = mc.player.isDead() || mc.player.getHealth() <= 0.0f;
 		if (dead && !wasDead && deathWaypoint.isEnabled()) {
 			String dim = mc.world.getRegistryKey().getValue().toString();
-			addWaypoint("Смерть", new Vec3d(mc.player.getX(), mc.player.getY() + 1.0, mc.player.getZ()), dim, 0xFFF43F5E);
+			addWaypoint(dev.pupsvisuals.util.i18n.Lang.t("Смерть", "Death"), new Vec3d(mc.player.getX(), mc.player.getY() + 1.0, mc.player.getZ()), dim, 0xFFF43F5E);
 		}
 		wasDead = dead;
 	}

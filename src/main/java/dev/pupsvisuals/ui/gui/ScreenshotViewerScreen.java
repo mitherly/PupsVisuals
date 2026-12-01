@@ -6,6 +6,7 @@ import dev.pupsvisuals.render.Render2D;
 import dev.pupsvisuals.ui.notify.NotificationManager;
 import dev.pupsvisuals.util.color.ColorUtils;
 import dev.pupsvisuals.util.color.ThemeManager;
+import dev.pupsvisuals.util.i18n.Lang;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
@@ -147,7 +148,7 @@ public class ScreenshotViewerScreen extends Screen {
 
 		// Header
 		Render2D.drawLogo(ctx, winX + 14.0f, winY + 11.0f, 16.0f, 0xFFFFFFFF);
-		FontRenderer2D.draw(ctx, "Галерея скриншотов", winX + 36.0f, winY + 15.0f, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD);
+		FontRenderer2D.draw(ctx, Lang.t("Галерея скриншотов", "Screenshot Gallery"), winX + 36.0f, winY + 15.0f, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD);
 
 		float backX = winX + winW - 68.0f;
 		float backY = winY + 11.0f;
@@ -155,7 +156,7 @@ public class ScreenshotViewerScreen extends Screen {
 		Render2D.roundedRect(ctx, backX, backY, 56.0f, 18.0f, 6.0f,
 			ColorUtils.withAlpha(theme.getSurfaceCard(), backHover ? 235 : 165));
 		Render2D.roundedOutline(ctx, backX, backY, 56.0f, 18.0f, 6.0f, 0.8f, ColorUtils.withAlpha(c1, backHover ? 200 : 85));
-		FontRenderer2D.drawCenteredScaled(ctx, "Закрыть", backX + 28.0f, backY + 5.0f, theme.getTextPrimary(), 0.82f, FontRenderer2D.Weight.SEMIBOLD);
+		FontRenderer2D.drawCenteredScaled(ctx, Lang.t("Закрыть", "Close"), backX + 28.0f, backY + 5.0f, theme.getTextPrimary(), 0.82f, FontRenderer2D.Weight.SEMIBOLD);
 
 		// Left list
 		float listX = winX + 12.0f;
@@ -169,7 +170,7 @@ public class ScreenshotViewerScreen extends Screen {
 		listScroll = MathHelper.clamp(listScroll, 0.0f, maxScroll);
 
 		if (entries.isEmpty()) {
-			FontRenderer2D.drawCentered(ctx, "Нет скриншотов", listX + listW * 0.5f, listY + listH * 0.5f - 5.0f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM);
+			FontRenderer2D.drawCentered(ctx, Lang.t("Нет скриншотов", "No screenshots"), listX + listW * 0.5f, listY + listH * 0.5f - 5.0f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM);
 		} else {
 			ctx.enableScissor(Math.round(listX), Math.round(listY + 2.0f), Math.round(listX + listW), Math.round(listY + listH - 2.0f));
 			SimpleDateFormat fmt = new SimpleDateFormat("dd.MM HH:mm");
@@ -223,7 +224,7 @@ public class ScreenshotViewerScreen extends Screen {
 			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, PREVIEW_TEX_ID, 0, 0, 0.0f, 0.0f, imgWidth, imgHeight, imgWidth, imgHeight, 0xFFFFFFFF);
 			ctx.getMatrices().popMatrix();
 		} else {
-			FontRenderer2D.drawCentered(ctx, "Выберите скриншот слева", prevX + prevW * 0.5f, prevY + prevH * 0.5f - 4.0f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM);
+			FontRenderer2D.drawCentered(ctx, Lang.t("Выберите скриншот слева", "Select screenshot on the left"), prevX + prevW * 0.5f, prevY + prevH * 0.5f - 4.0f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM);
 		}
 
 		// Action bar bottom right
@@ -232,19 +233,19 @@ public class ScreenshotViewerScreen extends Screen {
 		boolean folderHover = inRect(mouseX, mouseY, prevX, barY, btnW, 22.0f);
 		Render2D.roundedRectHorizontal(ctx, prevX, barY, btnW, 22.0f, 7.0f,
 			folderHover ? ColorUtils.brighten(c1, 0.12f) : c1, c2);
-		FontRenderer2D.drawCenteredScaled(ctx, "Открыть папку", prevX + btnW * 0.5f, barY + 7.0f, 0xFFFFFFFF, 0.82f, FontRenderer2D.Weight.BOLD);
+		FontRenderer2D.drawCenteredScaled(ctx, Lang.t("Открыть папку", "Open Folder"), prevX + btnW * 0.5f, barY + 7.0f, 0xFFFFFFFF, 0.82f, FontRenderer2D.Weight.BOLD);
 
 		float copyX = prevX + btnW + 8.0f;
 		boolean copyHover = inRect(mouseX, mouseY, copyX, barY, 96.0f, 22.0f);
 		Render2D.roundedRect(ctx, copyX, barY, 96.0f, 22.0f, 7.0f, ColorUtils.withAlpha(theme.getSurfaceCard(), copyHover ? 235 : 170));
 		Render2D.roundedOutline(ctx, copyX, barY, 96.0f, 22.0f, 7.0f, 0.8f, ColorUtils.withAlpha(c1, 110));
-		FontRenderer2D.drawCenteredScaled(ctx, "Копировать путь", copyX + 48.0f, barY + 7.0f, theme.getTextPrimary(), 0.8f, FontRenderer2D.Weight.SEMIBOLD);
+		FontRenderer2D.drawCenteredScaled(ctx, Lang.t("Копировать путь", "Copy Path"), copyX + 48.0f, barY + 7.0f, theme.getTextPrimary(), 0.8f, FontRenderer2D.Weight.SEMIBOLD);
 
 		float delX = prevX + prevW - 76.0f;
 		boolean delHover = inRect(mouseX, mouseY, delX, barY, 76.0f, 22.0f);
 		Render2D.roundedRect(ctx, delX, barY, 76.0f, 22.0f, 7.0f,
 			ColorUtils.withAlpha(0xFFE11D48, delHover && selectedIndex >= 0 ? 190 : 95));
-		FontRenderer2D.drawCenteredScaled(ctx, "Удалить", delX + 38.0f, barY + 7.0f, 0xFFFFFFFF, 0.82f, FontRenderer2D.Weight.BOLD);
+		FontRenderer2D.drawCenteredScaled(ctx, Lang.t("Удалить", "Delete"), delX + 38.0f, barY + 7.0f, 0xFFFFFFFF, 0.82f, FontRenderer2D.Weight.BOLD);
 	}
 
 	@Override
@@ -302,7 +303,7 @@ public class ScreenshotViewerScreen extends Screen {
 		if (inRect(mx, my, copyX, barY, 96.0f, 22.0f) && selectedIndex >= 0 && selectedIndex < entries.size()) {
 			MinecraftClient mc = MinecraftClient.getInstance();
 			mc.keyboard.setClipboard(entries.get(selectedIndex).path().toAbsolutePath().toString());
-			PupsVisuals.get().getNotificationManager().push("Галерея", "Путь скопирован в буфер", NotificationManager.Type.SUCCESS, 1800L);
+			PupsVisuals.get().getNotificationManager().push(Lang.t("Галерея", "Gallery"), Lang.t("Путь скопирован в буфер", "Path copied to clipboard"), NotificationManager.Type.SUCCESS, 1800L);
 			return true;
 		}
 
@@ -312,7 +313,7 @@ public class ScreenshotViewerScreen extends Screen {
 			clearPreviewTexture();
 			try {
 				Files.deleteIfExists(target);
-				PupsVisuals.get().getNotificationManager().push("Галерея", "Скриншот удалён", NotificationManager.Type.INFO, 1800L);
+				PupsVisuals.get().getNotificationManager().push(Lang.t("Галерея", "Gallery"), Lang.t("Скриншот удалён", "Screenshot deleted"), NotificationManager.Type.INFO, 1800L);
 			} catch (IOException ignored) {
 			}
 			refreshFiles();

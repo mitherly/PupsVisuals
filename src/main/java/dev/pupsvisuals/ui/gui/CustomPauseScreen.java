@@ -8,6 +8,7 @@ import dev.pupsvisuals.ui.hud.HudEditorScreen;
 import dev.pupsvisuals.util.anim.Animation;
 import dev.pupsvisuals.util.color.ColorUtils;
 import dev.pupsvisuals.util.color.ThemeManager;
+import dev.pupsvisuals.util.i18n.Lang;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
@@ -138,28 +139,39 @@ public class CustomPauseScreen extends Screen {
 
 		MinecraftClient mc = MinecraftClient.getInstance();
 		ServerInfo srv = mc.getCurrentServerEntry();
-		String worldInfo = mc.isInSingleplayer() ? "Одиночная игра" : (srv != null ? srv.address : "Мультиплеер");
+		String worldInfo = mc.isInSingleplayer() ? Lang.t("Одиночная игра", "Singleplayer") : (srv != null ? srv.address : Lang.t("Мультиплеер", "Multiplayer"));
 		String subLine = worldInfo + "  •  " + mc.getCurrentFps() + " FPS  •  " + PupsVisuals.get().getActiveProfile();
 		FontRenderer2D.drawScaled(ctx, subLine, panelX + 42.0f, panelY + 27.0f, theme.getTextMuted(), 0.78f, FontRenderer2D.Weight.MEDIUM);
 
+		float langW = 26.0f;
+		float langH = 16.0f;
+		float langX = panelX + panelW - 14.0f - langW;
+		float langY = panelY + 14.0f;
+		boolean hovLang = mouseX >= langX && mouseX <= langX + langW && mouseY >= langY && mouseY <= langY + langH;
+		Render2D.roundedRect(ctx, langX, langY, langW, langH, 5.0f, ColorUtils.withAlpha(theme.getSurfaceCard(), hovLang ? 240 : 170));
+		Render2D.roundedOutline(ctx, langX, langY, langW, langH, 5.0f, 0.8f, hovLang ? c1 : ColorUtils.withAlpha(theme.getBorder(), 145));
+		FontRenderer2D.drawCenteredScaled(ctx, Lang.get().code, langX + langW * 0.5f, langY + 4.5f,
+			hovLang ? 0xFFFFFFFF : theme.getTextPrimary(), 0.70f, FontRenderer2D.Weight.BOLD);
+
 		for (PauseBtn btn : buttons) {
+			String btnLabel = Lang.tr(btn.label());
 			boolean hover = mouseX >= btn.x() && mouseX <= btn.x() + btn.w()
 				&& mouseY >= btn.y() && mouseY <= btn.y() + btn.h();
 			if (btn.accent()) {
 				Render2D.roundedRectHorizontal(ctx, btn.x(), btn.y(), btn.w(), btn.h(), 8.0f,
 					hover ? ColorUtils.brighten(c1, 0.1f) : c1, hover ? ColorUtils.brighten(c2, 0.1f) : c2);
-				FontRenderer2D.drawCentered(ctx, btn.label(), btn.x() + btn.w() * 0.5f, btn.y() + btn.h() * 0.5f - 4.0f, 0xFFFFFFFF, FontRenderer2D.Weight.BOLD);
+				FontRenderer2D.drawCentered(ctx, btnLabel, btn.x() + btn.w() * 0.5f, btn.y() + btn.h() * 0.5f - 4.0f, 0xFFFFFFFF, FontRenderer2D.Weight.BOLD);
 			} else if (btn.danger()) {
 				Render2D.roundedRect(ctx, btn.x(), btn.y(), btn.w(), btn.h(), 8.0f,
 					ColorUtils.withAlpha(0xFFE11D48, hover ? 175 : 85));
 				Render2D.roundedOutline(ctx, btn.x(), btn.y(), btn.w(), btn.h(), 8.0f, 0.8f, ColorUtils.withAlpha(0xFFFB7185, hover ? 220 : 120));
-				FontRenderer2D.drawCenteredScaled(ctx, btn.label(), btn.x() + btn.w() * 0.5f, btn.y() + btn.h() * 0.5f - 3.5f, 0xFFFFFFFF, 0.86f, FontRenderer2D.Weight.SEMIBOLD);
+				FontRenderer2D.drawCenteredScaled(ctx, btnLabel, btn.x() + btn.w() * 0.5f, btn.y() + btn.h() * 0.5f - 3.5f, 0xFFFFFFFF, 0.86f, FontRenderer2D.Weight.SEMIBOLD);
 			} else {
 				Render2D.roundedRect(ctx, btn.x(), btn.y(), btn.w(), btn.h(), 7.5f,
 					ColorUtils.withAlpha(theme.getSurfaceCard(), hover ? 235 : 160));
 				Render2D.roundedOutline(ctx, btn.x(), btn.y(), btn.w(), btn.h(), 7.5f, 0.8f,
 					hover ? c1 : ColorUtils.withAlpha(theme.getBorder(), 135));
-				FontRenderer2D.drawCenteredScaled(ctx, btn.label(), btn.x() + btn.w() * 0.5f, btn.y() + btn.h() * 0.5f - 3.5f,
+				FontRenderer2D.drawCenteredScaled(ctx, btnLabel, btn.x() + btn.w() * 0.5f, btn.y() + btn.h() * 0.5f - 3.5f,
 					hover ? 0xFFFFFFFF : theme.getTextPrimary(), 0.84f, FontRenderer2D.Weight.SEMIBOLD);
 			}
 		}
@@ -168,6 +180,14 @@ public class CustomPauseScreen extends Screen {
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
 		if (click.button() == 0) {
+			float langW = 26.0f;
+			float langH = 16.0f;
+			float langX = panelX + panelW - 14.0f - langW;
+			float langY = panelY + 14.0f;
+			if (click.x() >= langX && click.x() <= langX + langW && click.y() >= langY && click.y() <= langY + langH) {
+				Lang.toggle();
+				return true;
+			}
 			for (PauseBtn btn : buttons) {
 				if (click.x() >= btn.x() && click.x() <= btn.x() + btn.w()
 					&& click.y() >= btn.y() && click.y() <= btn.y() + btn.h()) {

@@ -98,6 +98,20 @@ public final class Render2D {
 
 	public static void liquidPill(DrawContext ctx, float x, float y, float w, float h, float alpha, int glowColor, float glowSpread) {
 		float radius = h * 0.5f;
+		PupsVisuals app = PupsVisuals.get();
+		ThemeManager theme = app != null ? app.getThemeManager() : null;
+		ThemeManager.HudStyle style = theme != null ? theme.getHudStyle() : ThemeManager.HudStyle.CLEAN_DARK;
+
+		if (style == ThemeManager.HudStyle.CLEAN_DARK || style == ThemeManager.HudStyle.MINIMAL) {
+			int baseTop = theme != null ? theme.getSurfaceDark() : 0xE00B0C10;
+			int baseBot = theme != null ? theme.getSurfaceCard() : 0xEB13151B;
+			roundedRectVertical(ctx, x, y, w, h, Math.min(radius, 9.0f),
+				ColorUtils.mulAlpha(baseTop, alpha * 0.92f),
+				ColorUtils.mulAlpha(baseBot, alpha * 0.95f));
+			roundedOutline(ctx, x, y, w, h, Math.min(radius, 9.0f), 0.75f, 0x24FFFFFF);
+			return;
+		}
+
 		if (glowSpread > 0.5f && ColorUtils.alpha(glowColor) > 0) {
 			glow(ctx, x, y, w, h, radius, glowSpread, glowColor);
 		}
@@ -116,8 +130,21 @@ public final class Render2D {
 	) {
 		PupsVisuals app = PupsVisuals.get();
 		ThemeManager theme = app != null ? app.getThemeManager() : null;
-		ThemeManager.HudStyle style = theme != null ? theme.getHudStyle() : ThemeManager.HudStyle.LIQUID_GLASS;
+		ThemeManager.HudStyle style = theme != null ? theme.getHudStyle() : ThemeManager.HudStyle.CLEAN_DARK;
 		boolean animBorders = theme != null && theme.isAnimatedBorders();
+
+		if (style == ThemeManager.HudStyle.CLEAN_DARK) {
+			float r = Math.min(radius, 7.5f);
+			float masterA = Math.max(ColorUtils.alphaF(bgTop), ColorUtils.alphaF(bgBottom));
+			int top = ColorUtils.withAlpha(ColorUtils.lerp(bgTop, 0xFF0D0F14, 0.30f), ColorUtils.clamp01(masterA * 0.86f));
+			int bot = ColorUtils.withAlpha(ColorUtils.lerp(bgBottom, 0xFF13161E, 0.30f), ColorUtils.clamp01(masterA * 0.92f));
+			roundedRectVertical(ctx, x, y, w, h, r, top, bot);
+			int subtleBorder = ColorUtils.alpha(borderColor) > 0
+				? ColorUtils.lerp(0x26FFFFFF, ColorUtils.withAlpha(borderColor, 85), 0.30f)
+				: 0x22FFFFFF;
+			roundedOutline(ctx, x, y, w, h, r, 0.75f, subtleBorder);
+			return;
+		}
 
 		if (style == ThemeManager.HudStyle.MINIMAL) {
 			roundedRectVertical(ctx, x, y, w, h, Math.min(radius, 5.0f), bgTop, bgBottom);

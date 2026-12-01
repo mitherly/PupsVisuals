@@ -67,11 +67,11 @@ public class KeybindsHudModule extends Module {
 			7.0f
 		);
 
-		FontRenderer2D.drawGradient(ctx, "Keybinds", x + 8.0f, y + 4.0f, 0.74f, c1, c2, FontRenderer2D.Weight.BOLD, false);
+		FontRenderer2D.drawGradient(ctx, dev.pupsvisuals.util.i18n.Lang.tr("Keybinds"), x + 8.0f, y + 4.0f, 0.74f, c1, c2, FontRenderer2D.Weight.BOLD, false);
 
 		float cy = y + headerH + 1.0f;
 		if (boundModules.isEmpty()) {
-			FontRenderer2D.drawScaled(ctx, "Нет биндов", x + 8.0f, cy + 1.0f, 0.72f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM, false);
+			FontRenderer2D.drawScaled(ctx, dev.pupsvisuals.util.i18n.Lang.t("Нет биндов", "No keybinds"), x + 8.0f, cy + 1.0f, 0.72f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM, false);
 			return;
 		}
 

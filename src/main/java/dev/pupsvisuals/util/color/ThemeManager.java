@@ -1,7 +1,10 @@
 package dev.pupsvisuals.util.color;
 
+import dev.pupsvisuals.util.i18n.Lang;
+
 public final class ThemeManager {
 	public enum HudStyle {
+		CLEAN_DARK("Clean Dark"),
 		LIQUID_GLASS("Liquid Glass"),
 		PULSE_GLASS("Pulse Glass"),
 		NEON_OUTLINE("Neon Outline"),
@@ -26,20 +29,21 @@ public final class ThemeManager {
 		}
 	}
 
-	private ThemePreset currentPreset = ThemePreset.PULSE_VIOLET;
-	private HudStyle hudStyle = HudStyle.LIQUID_GLASS;
+	private ThemePreset currentPreset = ThemePreset.MIDNIGHT_PULSE;
+	private HudStyle hudStyle = HudStyle.CLEAN_DARK;
 	private FontStyle fontStyle = FontStyle.MONTSERRAT;
 	private boolean useCustomAccent = false;
-	private int customPrimary = 0xFF8B5CF6;
-	private int customSecondary = 0xFF38BDF8;
+	private int customPrimary = 0xFF7B5CFF;
+	private int customSecondary = 0xFF5B6BFF;
 	private float panelAlpha = 0.88f;
-	private float cornerRadius = 9.0f;
-	private float glowIntensity = 0.75f;
-	private boolean animatedGradient = true;
-	private boolean animatedBorders = true;
+	private float cornerRadius = 7.0f;
+	private float glowIntensity = 0.08f;
+	private boolean animatedGradient = false;
+	private boolean animatedBorders = false;
 	private float fontScale = 1.0f;
 	private boolean textShadow = false;
 	private int wallpaperPreset = 0;
+	private Lang.Language language = Lang.Language.RU;
 
 	public ThemePreset getPreset() {
 		return currentPreset;
@@ -157,6 +161,18 @@ public final class ThemeManager {
 
 	public void setWallpaperPreset(int wallpaperPreset) {
 		this.wallpaperPreset = ((wallpaperPreset % 4) + 4) % 4;
+	}
+
+	public Lang.Language getLanguage() {
+		return language;
+	}
+
+	public void setLanguage(Lang.Language language) {
+		if (language == null) return;
+		this.language = language;
+		if (Lang.get() != language) {
+			Lang.set(language);
+		}
 	}
 
 	public int getPrimary() {

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import dev.pupsvisuals.PupsVisuals;
 import dev.pupsvisuals.module.impl.world.AmbienceModule;
 import dev.pupsvisuals.module.impl.world.CineSkyModule;
+import dev.pupsvisuals.render.RenderStateBridge;
 import dev.pupsvisuals.util.color.ColorUtils;
 import net.minecraft.client.gl.DynamicUniforms;
 import net.minecraft.client.render.Camera;
@@ -34,6 +35,8 @@ public class SkyRenderingMixin {
 	private void pupsvisuals$skyTint(ClientWorld world, float tickProgress, Camera camera, SkyRenderState state, CallbackInfo ci) {
 		this.pupsvisuals$sunAngle = state.sunAngle;
 		this.pupsvisuals$rainGradient = state.rainGradient;
+		RenderStateBridge.sunAngleRad = state.sunAngle;
+		RenderStateBridge.rainGradient = state.rainGradient;
 
 		PupsVisuals app = PupsVisuals.get();
 		if (app == null) return;

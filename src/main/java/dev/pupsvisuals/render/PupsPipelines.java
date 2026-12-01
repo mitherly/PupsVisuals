@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import dev.pupsvisuals.PupsVisuals;
 import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.gl.UniformType;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderSetup;
 import net.minecraft.client.render.VertexFormats;
@@ -27,6 +28,7 @@ public final class PupsPipelines {
 	public static RenderPipeline SDF_CIRCLE;
 	public static RenderPipeline IOS_WALLPAPER;
 	public static RenderPipeline CINE_SKY;
+	public static RenderPipeline WORLD_POST;
 	public static RenderPipeline WORLD_QUADS;
 	public static RenderPipeline WORLD_QUADS_THROUGH;
 
@@ -86,6 +88,21 @@ public final class PupsPipelines {
 				.withDepthWrite(false)
 				.withCull(false)
 				.withVertexFormat(VertexFormats.POSITION, VertexFormat.DrawMode.TRIANGLES)
+				.build()
+		);
+
+		WORLD_POST = RenderPipelines.register(
+			RenderPipeline.builder()
+				.withLocation(Identifier.of(PupsVisuals.MOD_ID, "pipeline/world_post"))
+				.withVertexShader(Identifier.of(PupsVisuals.MOD_ID, "core/world_post"))
+				.withFragmentShader(Identifier.of(PupsVisuals.MOD_ID, "core/world_post"))
+				.withSampler("InSampler")
+				.withUniform("PostConfig", UniformType.UNIFORM_BUFFER)
+				.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+				.withDepthWrite(false)
+				.withCull(false)
+				.withoutBlend()
+				.withVertexFormat(VertexFormats.EMPTY, VertexFormat.DrawMode.TRIANGLES)
 				.build()
 		);
 

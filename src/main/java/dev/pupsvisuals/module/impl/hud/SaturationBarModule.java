@@ -71,7 +71,7 @@ public class SaturationBarModule extends Module {
 		float curY = y + (labels ? 12.5f : 4.5f);
 
 		if (labels) {
-			FontRenderer2D.drawScaled(ctx, "Еда " + food + "/20", trackX, y + 3.5f, 0.62f, theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
+			FontRenderer2D.drawScaled(ctx, dev.pupsvisuals.util.i18n.Lang.t("Еда ", "Food ") + food + "/20", trackX, y + 3.5f, 0.62f, theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
 			String satTxt = String.format(Locale.US, "Sat %.1f", sat);
 			float stw = FontRenderer2D.widthScaled(satTxt, 0.60f, FontRenderer2D.Weight.BOLD);
 			FontRenderer2D.drawScaled(ctx, satTxt, trackX + innerW - stw, y + 3.7f, 0.60f, 0xFFFACC15, FontRenderer2D.Weight.BOLD, false);

@@ -22,7 +22,7 @@ public class KeystrokesModule extends Module {
 	public final BooleanSetting showMouse = addSetting(new BooleanSetting("Кнопки мыши", "Показывать ЛКМ и ПКМ", true));
 	public final BooleanSetting showCps = addSetting(new BooleanSetting("Счётчик CPS", "Показывать клики в секунду", true));
 	public final BooleanSetting showSpace = addSetting(new BooleanSetting("Пробел", "Показывать клавишу прыжка", true));
-	public final BooleanSetting glowOnPress = addSetting(new BooleanSetting("Подсветка нажатия", "Подсвечивать нажатые клавиши", true));
+	public final BooleanSetting glowOnPress = addSetting(new BooleanSetting("Подсветка нажатия", "Свечение при нажатии (вне Clean Dark)", false));
 
 	private final Animation animW = new Animation(0.0, 18.0);
 	private final Animation animA = new Animation(0.0, 18.0);
@@ -58,15 +58,17 @@ public class KeystrokesModule extends Module {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		ThemeManager theme = PupsVisuals.get().getThemeManager();
 
-		float keySize = 23.0f;
-		float gap = 3.0f;
+		float keySize = 20.0f;
+		float gap = 2.5f;
 		float totalW = keySize * 3.0f + gap * 2.0f;
 
+		float mh = showCps.isEnabled() ? 17.0f : 13.5f;
+		float spaceH = 12.5f;
 		float totalH = 0.0f;
 		if (showWasd.isEnabled()) totalH += keySize * 2.0f + gap;
-		if (showMouse.isEnabled()) totalH += (showCps.isEnabled() ? 19.0f : 15.0f) + gap;
-		if (showSpace.isEnabled()) totalH += 15.0f + gap;
-		if (totalH <= 1.0f) totalH = 18.0f;
+		if (showMouse.isEnabled()) totalH += mh + gap;
+		if (showSpace.isEnabled()) totalH += spaceH + gap;
+		if (totalH <= 1.0f) totalH = 16.0f;
 
 		bounds.setWidth(totalW);
 		bounds.setHeight(totalH);
@@ -83,7 +85,6 @@ public class KeystrokesModule extends Module {
 
 		if (showMouse.isEnabled()) {
 			float mouseW = (totalW - gap) * 0.5f;
-			float mh = showCps.isEnabled() ? 19.0f : 15.0f;
 			String lSub = showCps.isEnabled() ? (getCps(leftClicks) + " CPS") : null;
 			String rSub = showCps.isEnabled() ? (getCps(rightClicks) + " CPS") : null;
 			renderKey(ctx, x, curY, mouseW, mh, "LMB", lSub, mc.options.attackKey, animLmb, theme);
@@ -92,7 +93,7 @@ public class KeystrokesModule extends Module {
 		}
 
 		if (showSpace.isEnabled()) {
-			renderSpace(ctx, x, curY, totalW, 15.0f, mc.options.jumpKey, animSpace, theme);
+			renderSpace(ctx, x, curY, totalW, spaceH, mc.options.jumpKey, animSpace, theme);
 		}
 	}
 
@@ -108,21 +109,21 @@ public class KeystrokesModule extends Module {
 
 		int accent = theme.getAccent(Math.round(x * 0.1f));
 		int idleBg = theme.getSurfaceDark();
-		int activeBg = ColorUtils.lerp(idleBg, ColorUtils.withAlpha(accent, 185), t);
-		int border = ColorUtils.lerp(ColorUtils.withAlpha(theme.getBorder(), 140), accent, t);
+		int activeBg = ColorUtils.lerp(idleBg, ColorUtils.withAlpha(accent, 145), t);
+		int border = ColorUtils.lerp(ColorUtils.withAlpha(theme.getBorder(), 110), accent, t);
 		int glowCol = (glowOnPress.isEnabled() && t > 0.05f)
-			? ColorUtils.withAlpha(accent, Math.round(75 * t * theme.getGlowIntensity()))
+			? ColorUtils.withAlpha(accent, Math.round(55 * t * theme.getGlowIntensity()))
 			: 0;
 
-		float radius = Math.min(theme.getCornerRadius(), 6.0f);
-		Render2D.glassCard(ctx, x, y, w, h, radius, activeBg, ColorUtils.mulAlpha(activeBg, 0.96f), border, glowCol, 7.0f);
+		float radius = Math.min(theme.getCornerRadius(), 5.5f);
+		Render2D.glassCard(ctx, x, y, w, h, radius, activeBg, ColorUtils.mulAlpha(activeBg, 0.96f), border, glowCol, 5.0f);
 
 		int txtCol = ColorUtils.lerp(theme.getTextPrimary(), 0xFFFFFFFF, t);
 		if (sub == null) {
-			FontRenderer2D.drawCentered(ctx, label, x + w * 0.5f, y + (h - 8.5f) * 0.5f, 0.90f, txtCol, FontRenderer2D.Weight.SEMIBOLD, false);
+			FontRenderer2D.drawCentered(ctx, label, x + w * 0.5f, y + (h - 8.0f) * 0.5f, 0.84f, txtCol, FontRenderer2D.Weight.SEMIBOLD, false);
 		} else {
-			FontRenderer2D.drawCentered(ctx, label, x + w * 0.5f, y + 2.5f, 0.74f, txtCol, FontRenderer2D.Weight.BOLD, false);
-			FontRenderer2D.drawCentered(ctx, sub, x + w * 0.5f, y + 10.5f, 0.66f, ColorUtils.lerp(theme.getTextMuted(), 0xFFE2E8F0, t), FontRenderer2D.Weight.MEDIUM, false);
+			FontRenderer2D.drawCentered(ctx, label, x + w * 0.5f, y + 2.0f, 0.70f, txtCol, FontRenderer2D.Weight.BOLD, false);
+			FontRenderer2D.drawCentered(ctx, sub, x + w * 0.5f, y + 9.2f, 0.60f, ColorUtils.lerp(theme.getTextMuted(), 0xFFE2E8F0, t), FontRenderer2D.Weight.MEDIUM, false);
 		}
 	}
 
@@ -132,11 +133,11 @@ public class KeystrokesModule extends Module {
 		float t = (float) anim.update();
 
 		int accent = theme.getAccent(6);
-		int bg = ColorUtils.lerp(theme.getSurfaceDark(), ColorUtils.withAlpha(accent, 175), t);
-		int border = ColorUtils.lerp(ColorUtils.withAlpha(theme.getBorder(), 140), accent, t);
+		int bg = ColorUtils.lerp(theme.getSurfaceDark(), ColorUtils.withAlpha(accent, 145), t);
+		int border = ColorUtils.lerp(ColorUtils.withAlpha(theme.getBorder(), 110), accent, t);
 		float radius = Math.min(theme.getCornerRadius(), 5.0f);
 		Render2D.glassCard(ctx, x, y, w, h, radius, bg, bg, border,
-			(glowOnPress.isEnabled() && t > 0.05f) ? ColorUtils.withAlpha(accent, Math.round(70 * t)) : 0, 6.0f);
+			(glowOnPress.isEnabled() && t > 0.05f) ? ColorUtils.withAlpha(accent, Math.round(50 * t * theme.getGlowIntensity())) : 0, 5.0f);
 
 		float lineW = w * (0.45f + 0.15f * t);
 		Render2D.roundedRectHorizontal(

@@ -11,6 +11,7 @@ import dev.pupsvisuals.ui.notify.NotificationManager;
 import dev.pupsvisuals.util.anim.Animation;
 import dev.pupsvisuals.util.color.ColorUtils;
 import dev.pupsvisuals.util.color.ThemeManager;
+import dev.pupsvisuals.util.i18n.Lang;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
@@ -44,7 +45,7 @@ public class QuickWheelScreen extends Screen {
 				if (m != null) {
 					m.setEnabled(true);
 					m.skyPreset.cycle(1);
-					app.getNotificationManager().push("Ambience", "Небо: " + m.skyPreset.getValue(), NotificationManager.Type.INFO, 1800L);
+					app.getNotificationManager().push("Ambience", Lang.t("Небо: ", "Sky: ") + Lang.tr(m.skyPreset.getValue()), NotificationManager.Type.INFO, 1800L);
 				}
 			}),
 			new WheelItem("Туман (CustomFog)", "Вкл/Выкл плавный горизонт", () -> {
@@ -60,7 +61,7 @@ public class QuickWheelScreen extends Screen {
 	private void switchProfile(String name) {
 		PupsVisuals app = PupsVisuals.get();
 		app.switchProfile(name);
-		app.getNotificationManager().push("Конфиг", "Загружен профиль: " + name, NotificationManager.Type.SUCCESS, 1800L);
+		app.getNotificationManager().push(Lang.t("Конфиг", "Config"), Lang.t("Загружен профиль: ", "Loaded profile: ") + name, NotificationManager.Type.SUCCESS, 1800L);
 	}
 
 	@Override
@@ -96,7 +97,7 @@ public class QuickWheelScreen extends Screen {
 		Render2D.circle(ctx, cx, cy, 34.0f * scale, ColorUtils.withAlpha(theme.getSurfaceDark(), 230));
 		Render2D.ring(ctx, cx, cy, 34.0f * scale, 1.4f, ColorUtils.withAlpha(c1, 180));
 		Render2D.drawLogo(ctx, cx - 10.0f * scale, cy - 15.0f * scale, 20.0f * scale, 0xFFFFFFFF);
-		String hint = hoveredSector >= 0 ? items.get(hoveredSector).subtitle() : PupsVisuals.get().getActiveProfile();
+		String hint = hoveredSector >= 0 ? Lang.tr(items.get(hoveredSector).subtitle()) : PupsVisuals.get().getActiveProfile();
 		FontRenderer2D.drawCenteredScaled(ctx, hint, cx, cy + 10.0f * scale, theme.getTextPrimary(), 0.72f * scale, FontRenderer2D.Weight.SEMIBOLD);
 
 		// Radial pills
@@ -123,7 +124,7 @@ public class QuickWheelScreen extends Screen {
 				Render2D.roundedRectHorizontal(ctx, bx + 12.0f, by + 1.5f, bw - 24.0f, 1.5f, 0.7f, c1, c2);
 			}
 			FontRenderer2D.drawCenteredScaled(
-				ctx, item.title(), px, by + bh * 0.5f - 3.5f,
+				ctx, Lang.tr(item.title()), px, by + bh * 0.5f - 3.5f,
 				hovered ? 0xFFFFFFFF : theme.getTextPrimary(), 0.8f,
 				hovered ? FontRenderer2D.Weight.BOLD : FontRenderer2D.Weight.SEMIBOLD
 			);

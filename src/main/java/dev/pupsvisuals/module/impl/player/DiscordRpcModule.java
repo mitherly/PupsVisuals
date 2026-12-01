@@ -77,20 +77,20 @@ public class DiscordRpcModule extends Module {
 			if (detailsMode.is("Custom")) {
 				details = customDetails.getValue();
 			} else if (mc.world == null || mc.player == null) {
-				details = "В главном меню PupsVisuals";
+				details = dev.pupsvisuals.util.i18n.Lang.t("В главном меню PupsVisuals", "In PupsVisuals main menu");
 			} else if (detailsMode.is("Modules & Style")) {
 				int enabled = app.getModuleManager().getEnabledModules().size();
-				details = "Визуалов активно: " + enabled + " • " + app.getThemeManager().getHudStyle().displayName;
+				details = dev.pupsvisuals.util.i18n.Lang.t("Визуалов активно: ", "Active visuals: ") + enabled + " • " + app.getThemeManager().getHudStyle().displayName;
 			} else if (detailsMode.is("Combat & HP")) {
 				float hp = mc.player.getHealth() + mc.player.getAbsorptionAmount();
-				details = String.format(Locale.US, "В игре • %.1f HP • %d FPS", hp, mc.getCurrentFps());
+				details = String.format(Locale.US, dev.pupsvisuals.util.i18n.Lang.t("В игре • %.1f HP • %d FPS", "In game • %.1f HP • %d FPS"), hp, mc.getCurrentFps());
 			} else {
 				if (mc.isInSingleplayer()) {
-					details = "Одиночная игра (1.21.11)";
+					details = dev.pupsvisuals.util.i18n.Lang.t("Одиночная игра (1.21.11)", "Singleplayer (1.21.11)");
 				} else if (mc.getCurrentServerEntry() != null && !hideServerIp.isEnabled()) {
-					details = "Сервер: " + mc.getCurrentServerEntry().address;
+					details = dev.pupsvisuals.util.i18n.Lang.t("Сервер: ", "Server: ") + mc.getCurrentServerEntry().address;
 				} else {
-					details = "Сетевая игра (1.21.11)";
+					details = dev.pupsvisuals.util.i18n.Lang.t("Сетевая игра (1.21.11)", "Multiplayer (1.21.11)");
 				}
 			}
 

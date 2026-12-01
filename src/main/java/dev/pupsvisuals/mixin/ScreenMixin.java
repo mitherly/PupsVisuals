@@ -60,7 +60,7 @@ public abstract class ScreenMixin {
 			ColorUtils.withAlpha(tm.getPrimary(), 85), 6.0f
 		);
 		Render2D.drawLogo(context, (this.width - 28.0f) * 0.5f, cy + 12.0f, 28.0f, 0xFFFFFFFF);
-		FontRenderer2D.drawCenteredScaled(context, "Подключение к серверу", this.width * 0.5f, cy + 48.0f, tm.getTextPrimary(), 1.15f, FontRenderer2D.Weight.SEMIBOLD);
+		FontRenderer2D.drawCenteredScaled(context, dev.pupsvisuals.util.i18n.Lang.t("Подключение к серверу", "Connecting to server"), this.width * 0.5f, cy + 48.0f, tm.getTextPrimary(), 1.15f, FontRenderer2D.Weight.SEMIBOLD);
 		ci.cancel();
 	}
 }

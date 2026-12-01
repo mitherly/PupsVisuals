@@ -44,14 +44,19 @@ public class CombatAlertsModule extends Module {
 		NotificationManager notify = PupsVisuals.get().getNotificationManager();
 
 		if (potionAlerts.isEnabled()) {
-			alertedStr = checkPotion(mc, StatusEffects.STRENGTH, "Сила", alertedStr, notify);
-			alertedSpd = checkPotion(mc, StatusEffects.SPEED, "Скорость", alertedSpd, notify);
-			alertedFire = checkPotion(mc, StatusEffects.FIRE_RESISTANCE, "Огнестойкость", alertedFire, notify);
+			alertedStr = checkPotion(mc, StatusEffects.STRENGTH, dev.pupsvisuals.util.i18n.Lang.t("Сила", "Strength"), alertedStr, notify);
+			alertedSpd = checkPotion(mc, StatusEffects.SPEED, dev.pupsvisuals.util.i18n.Lang.t("Скорость", "Speed"), alertedSpd, notify);
+			alertedFire = checkPotion(mc, StatusEffects.FIRE_RESISTANCE, dev.pupsvisuals.util.i18n.Lang.t("Огнестойкость", "Fire Resistance"), alertedFire, notify);
 		}
 
 		if (armorAlert.isEnabled()) {
 			EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-			String[] names = {"Шлем", "Нагрудник", "Поножи", "Ботинки"};
+			String[] names = {
+				dev.pupsvisuals.util.i18n.Lang.t("Шлем", "Helmet"),
+				dev.pupsvisuals.util.i18n.Lang.t("Нагрудник", "Chestplate"),
+				dev.pupsvisuals.util.i18n.Lang.t("Поножи", "Leggings"),
+				dev.pupsvisuals.util.i18n.Lang.t("Ботинки", "Boots")
+			};
 			double thr = armorThreshold.getValue() * 0.01;
 			for (int i = 0; i < slots.length; i++) {
 				ItemStack st = mc.player.getEquippedStack(slots[i]);
@@ -61,7 +66,7 @@ public class CombatAlertsModule extends Module {
 					if (left <= thr) {
 						if ((armorWarnMask & bit) == 0) {
 							armorWarnMask |= bit;
-							notify.push("CombatAlerts", names[i] + " — осталось " + Math.round(left * 100.0) + "%!", NotificationManager.Type.DISABLE, 3000L);
+							notify.push("CombatAlerts", names[i] + dev.pupsvisuals.util.i18n.Lang.t(" — осталось ", " — ") + Math.round(left * 100.0) + dev.pupsvisuals.util.i18n.Lang.t("%!", "% left!"), NotificationManager.Type.DISABLE, 3000L);
 						}
 					} else if (left > thr + 0.08) {
 						armorWarnMask &= ~bit;
@@ -80,7 +85,7 @@ public class CombatAlertsModule extends Module {
 				if (st.isOf(Items.TOTEM_OF_UNDYING)) totems++;
 			}
 			if (totems == 1 && lastTotemWarnCount > 1) {
-				notify.push("CombatAlerts", "Остался последний тотем!", NotificationManager.Type.DISABLE, 3200L);
+				notify.push("CombatAlerts", dev.pupsvisuals.util.i18n.Lang.t("Остался последний тотем!", "Last totem remaining!"), NotificationManager.Type.DISABLE, 3200L);
 			}
 			lastTotemWarnCount = totems;
 		}
@@ -97,7 +102,7 @@ public class CombatAlertsModule extends Module {
 		if (inst == null) return false;
 		int dur = inst.getDuration();
 		if (dur > 0 && dur <= 160 && !alreadyAlerted) {
-			notify.push("CombatAlerts", label + " закончится через " + (dur / 20) + "с", NotificationManager.Type.INFO, 2500L);
+			notify.push("CombatAlerts", label + dev.pupsvisuals.util.i18n.Lang.t(" закончится через " + (dur / 20) + "с", " ends in " + (dur / 20) + "s"), NotificationManager.Type.INFO, 2500L);
 			return true;
 		}
 		if (dur > 240) return false;

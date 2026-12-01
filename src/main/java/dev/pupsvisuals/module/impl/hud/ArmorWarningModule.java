@@ -36,7 +36,12 @@ public class ArmorWarningModule extends Module {
 		double thresh = threshold.getValue();
 		ItemStack warnStack = ItemStack.EMPTY;
 		EquipmentSlot[] slots = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
-		String[] names = { "Шлем", "Нагрудник", "Поножи", "Ботинки" };
+		String[] names = {
+			dev.pupsvisuals.util.i18n.Lang.t("Шлем", "Helmet"),
+			dev.pupsvisuals.util.i18n.Lang.t("Нагрудник", "Chestplate"),
+			dev.pupsvisuals.util.i18n.Lang.t("Поножи", "Leggings"),
+			dev.pupsvisuals.util.i18n.Lang.t("Ботинки", "Boots")
+		};
 
 		for (int i = 0; i < slots.length; i++) {
 			ItemStack stack = mc.player.getEquippedStack(slots[i]);
@@ -56,11 +61,11 @@ public class ArmorWarningModule extends Module {
 				bounds.setHeight(24.0f);
 				return;
 			}
-			alerts.add("Нагрудник 14%");
+			alerts.add(dev.pupsvisuals.util.i18n.Lang.t("Нагрудник 14%", "Chestplate 14%"));
 			warnStack = new ItemStack(Items.NETHERITE_CHESTPLATE);
 		}
 
-		String text = "Броня: " + String.join(", ", alerts);
+		String text = dev.pupsvisuals.util.i18n.Lang.t("Броня: ", "Armor: ") + String.join(", ", alerts);
 		float tw = FontRenderer2D.widthScaled(text, 0.76f, FontRenderer2D.Weight.BOLD);
 		float width = Math.max(138.0f, tw + 36.0f);
 		float height = 24.0f;

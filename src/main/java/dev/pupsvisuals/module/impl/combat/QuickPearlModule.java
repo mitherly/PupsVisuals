@@ -60,7 +60,7 @@ public class QuickPearlModule extends Module {
 
 		int slot = findHotbarItem(mc);
 		if (slot < 0) {
-			PupsVisuals.get().getNotificationManager().push("QuickPearl", "Нет предмета в хотбаре", NotificationManager.Type.INFO, 1200L);
+			PupsVisuals.get().getNotificationManager().push("QuickPearl", dev.pupsvisuals.util.i18n.Lang.t("Нет предмета в хотбаре", "Item not in hotbar"), NotificationManager.Type.INFO, 1200L);
 			return;
 		}
 

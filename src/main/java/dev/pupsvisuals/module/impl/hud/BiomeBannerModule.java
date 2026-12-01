@@ -108,8 +108,10 @@ public class BiomeBannerModule extends Module {
 		}
 
 		ThemeManager theme = PupsVisuals.get().getThemeManager();
-		float titleW = FontRenderer2D.width(activeTitle, FontRenderer2D.Weight.SEMIBOLD);
-		float subW = showDimension.isEnabled() ? FontRenderer2D.widthScaled(activeDim, 0.78f, FontRenderer2D.Weight.MEDIUM) : 0.0f;
+		String dispTitle = dev.pupsvisuals.util.i18n.Lang.tr(activeTitle);
+		String dispDim = dev.pupsvisuals.util.i18n.Lang.tr(activeDim);
+		float titleW = FontRenderer2D.width(dispTitle, FontRenderer2D.Weight.SEMIBOLD);
+		float subW = showDimension.isEnabled() ? FontRenderer2D.widthScaled(dispDim, 0.78f, FontRenderer2D.Weight.MEDIUM) : 0.0f;
 		float w = Math.max(120.0f, Math.max(titleW, subW) + 32.0f);
 		float h = showDimension.isEnabled() ? 31.0f : 22.0f;
 		bounds.setWidth(w);
@@ -132,10 +134,10 @@ public class BiomeBannerModule extends Module {
 			ColorUtils.withAlpha(c2, Math.round(240 * alpha))
 		);
 
-		FontRenderer2D.draw(ctx, activeTitle, x + 13.0f, drawY + (showDimension.isEnabled() ? 6.0f : 6.5f),
+		FontRenderer2D.draw(ctx, dispTitle, x + 13.0f, drawY + (showDimension.isEnabled() ? 6.0f : 6.5f),
 			ColorUtils.withAlpha(theme.getTextPrimary(), Math.round(255 * alpha)), FontRenderer2D.Weight.SEMIBOLD);
 		if (showDimension.isEnabled()) {
-			FontRenderer2D.drawScaled(ctx, activeDim, x + 13.0f, drawY + 17.5f,
+			FontRenderer2D.drawScaled(ctx, dispDim, x + 13.0f, drawY + 17.5f,
 				ColorUtils.withAlpha(theme.getTextMuted(), Math.round(220 * alpha)), 0.78f, FontRenderer2D.Weight.MEDIUM);
 		}
 	}

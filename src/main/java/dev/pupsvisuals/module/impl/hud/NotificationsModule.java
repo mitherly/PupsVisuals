@@ -40,8 +40,8 @@ public class NotificationsModule extends Module {
 					ColorUtils.withAlpha(accent, 140), ColorUtils.withAlpha(accent, 45), 6.0f
 				);
 				Render2D.circle(ctx, anchorX + 10.5f, anchorY + 13.5f, 3.0f, accent);
-				FontRenderer2D.drawScaled(ctx, "Notifications", anchorX + 18.0f, anchorY + 5.5f, 0.82f, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD, false);
-				FontRenderer2D.drawScaled(ctx, "Зона уведомлений", anchorX + 18.0f, anchorY + 16.0f, 0.72f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM, false);
+				FontRenderer2D.drawScaled(ctx, dev.pupsvisuals.util.i18n.Lang.tr("Notifications"), anchorX + 18.0f, anchorY + 5.5f, 0.82f, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD, false);
+				FontRenderer2D.drawScaled(ctx, dev.pupsvisuals.util.i18n.Lang.t("Зона уведомлений", "Notification area"), anchorX + 18.0f, anchorY + 16.0f, 0.72f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM, false);
 			}
 			return;
 		}

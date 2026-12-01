@@ -53,9 +53,9 @@ public class ScoreboardModule extends Module {
 			}
 		} else if (editorMode) {
 			title = "PupsVisuals";
-			rows.add(new Row("Сервер: Anarchy", ""));
-			rows.add(new Row("Баланс: $12,450", ""));
-			rows.add(new Row("Убийств: 14", ""));
+			rows.add(new Row(dev.pupsvisuals.util.i18n.Lang.t("Сервер: Anarchy", "Server: Anarchy"), ""));
+			rows.add(new Row(dev.pupsvisuals.util.i18n.Lang.t("Баланс: $12,450", "Balance: $12,450"), ""));
+			rows.add(new Row(dev.pupsvisuals.util.i18n.Lang.t("Убийств: 14", "Kills: 14"), ""));
 		} else {
 			bounds.setWidth(110.0f);
 			bounds.setHeight(24.0f);

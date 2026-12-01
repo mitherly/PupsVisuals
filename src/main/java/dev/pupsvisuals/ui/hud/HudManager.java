@@ -127,7 +127,9 @@ public class HudManager {
 				float textY = ph >= 28.0f ? by + ph * 0.5f - 8.5f : by + ph * 0.5f - 4.0f;
 				FontRenderer2D.drawCentered(ctx, title, bx + pw * 0.5f, textY, 0.72f, moduleEnabled ? theme.getTextPrimary() : theme.getTextMuted(), FontRenderer2D.Weight.SEMIBOLD, false);
 				if (ph >= 28.0f) {
-					String sub = !moduleEnabled ? "выкл (ПКМ — вкл)" : "только в мире";
+					String sub = !moduleEnabled
+						? dev.pupsvisuals.util.i18n.Lang.t("выкл (ПКМ — вкл)", "off (RMB — toggle)")
+						: dev.pupsvisuals.util.i18n.Lang.t("только в мире", "world only");
 					FontRenderer2D.drawCentered(ctx, sub, bx + pw * 0.5f, textY + 10.5f, 0.60f, theme.getTextMuted(), FontRenderer2D.Weight.MEDIUM, false);
 				}
 			} else {
@@ -157,7 +159,7 @@ public class HudManager {
 
 				if (active || scaled) {
 					String label = meta != null ? meta.displayName : id;
-					String tag = label + String.format(Locale.US, " %.2fx", s) + (moduleEnabled ? "" : " [ВЫКЛ]");
+					String tag = label + String.format(Locale.US, " %.2fx", s) + (moduleEnabled ? "" : dev.pupsvisuals.util.i18n.Lang.t(" [ВЫКЛ]", " [OFF]"));
 					float tagW = FontRenderer2D.widthScaled(tag, 0.65f, FontRenderer2D.Weight.BOLD) + 8.0f;
 					float tagY = by > 16.0f ? by - 13.0f : by + scaledH + 3.0f;
 					Render2D.roundedRect(ctx, bx, tagY, tagW, 11.0f, 3.5f, ColorUtils.withAlpha(theme.getSurfaceDark(), 235));

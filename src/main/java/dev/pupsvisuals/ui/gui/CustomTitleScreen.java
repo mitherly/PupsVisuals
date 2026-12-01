@@ -7,6 +7,7 @@ import dev.pupsvisuals.render.Render2D;
 import dev.pupsvisuals.util.anim.Animation;
 import dev.pupsvisuals.util.color.ColorUtils;
 import dev.pupsvisuals.util.color.ThemeManager;
+import dev.pupsvisuals.util.i18n.Lang;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -26,9 +27,16 @@ public class CustomTitleScreen extends Screen {
 	private static final String[] DAYS_RU = {
 		"Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"
 	};
+	private static final String[] DAYS_EN = {
+		"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
+	};
 	private static final String[] MONTHS_RU = {
 		"января", "февраля", "марта", "апреля", "мая", "июня",
 		"июля", "августа", "сентября", "октября", "ноября", "декабря"
+	};
+	private static final String[] MONTHS_EN = {
+		"January", "February", "March", "April", "May", "June",
+		"July", "August", "September", "October", "November", "December"
 	};
 	private static final String[] WALLPAPER_NAMES = {
 		"iOS Ocean", "Dynamic Violet", "Sunset Bloom", "Midnight Aurora"
@@ -84,7 +92,9 @@ public class CustomTitleScreen extends Screen {
 		// Crisp Lockscreen Date & Clock with clear vertical separation (HERO font uses larger baseline size)
 		LocalDate today = LocalDate.now();
 		DayOfWeek dow = today.getDayOfWeek();
-		String dateStr = DAYS_RU[dow.getValue() - 1] + ", " + today.getDayOfMonth() + " " + MONTHS_RU[today.getMonthValue() - 1];
+		String dateStr = Lang.isEn()
+			? DAYS_EN[dow.getValue() - 1] + ", " + MONTHS_EN[today.getMonthValue() - 1] + " " + today.getDayOfMonth()
+			: DAYS_RU[dow.getValue() - 1] + ", " + today.getDayOfMonth() + " " + MONTHS_RU[today.getMonthValue() - 1];
 		float dateY = Math.max(18.0f, this.height * 0.08f) + slideY;
 		int shadowSub = ColorUtils.withAlpha(0xFF000000, Math.round(65 * open));
 		FontRenderer2D.drawCentered(context, dateStr, cx + 0.6f, dateY + 0.8f, 0.94f, shadowSub, FontRenderer2D.Weight.SEMIBOLD, false);
@@ -142,7 +152,7 @@ public class CustomTitleScreen extends Screen {
 				Render2D.roundedOutline(context, bx, curY, bw, btnH, 7.0f, 0.8f, ColorUtils.mulAlpha(c1, ht * 0.65f * open));
 			}
 			int txtCol = ColorUtils.lerp(0xFFE2E8F0, 0xFFFFFFFF, ht);
-			FontRenderer2D.drawCentered(context, labels[i], cx, curY + 8.0f, 0.88f, ColorUtils.mulAlpha(txtCol, open), FontRenderer2D.Weight.SEMIBOLD, false);
+			FontRenderer2D.drawCentered(context, Lang.tr(labels[i]), cx, curY + 8.0f, 0.88f, ColorUtils.mulAlpha(txtCol, open), FontRenderer2D.Weight.SEMIBOLD, false);
 			curY += btnH + gap;
 		}
 
@@ -158,9 +168,20 @@ public class CustomTitleScreen extends Screen {
 		boolean hovVan = isInside(mouseX, mouseY, dockX + segW, dockY, segW, dockH);
 		boolean hovQuit = isInside(mouseX, mouseY, dockX + segW * 2.0f, dockY, segW, dockH);
 
-		FontRenderer2D.drawCentered(context, "Обои", dockX + segW * 0.5f, dockY + 7.0f, 0.74f, hovWall ? c2 : theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
+		FontRenderer2D.drawCentered(context, Lang.t("Обои", "Wallpaper"), dockX + segW * 0.5f, dockY + 7.0f, 0.74f, hovWall ? c2 : theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
 		FontRenderer2D.drawCentered(context, "Vanilla", dockX + segW * 1.5f, dockY + 7.0f, 0.74f, hovVan ? c1 : theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
-		FontRenderer2D.drawCentered(context, "Выйти", dockX + segW * 2.5f, dockY + 7.0f, 0.74f, hovQuit ? 0xFFF43F5E : theme.getTextMuted(), FontRenderer2D.Weight.SEMIBOLD, false);
+		FontRenderer2D.drawCentered(context, Lang.t("Выйти", "Quit"), dockX + segW * 2.5f, dockY + 7.0f, 0.74f, hovQuit ? 0xFFF43F5E : theme.getTextMuted(), FontRenderer2D.Weight.SEMIBOLD, false);
+
+		// Top-right RU / EN switcher pill
+		float langW = 30.0f;
+		float langH = 18.0f;
+		float langX = this.width - langW - 12.0f;
+		float langY = 12.0f;
+		boolean hovLang = isInside(mouseX, mouseY, langX, langY, langW, langH);
+		Render2D.liquidPill(context, langX, langY, langW, langH, open * 0.85f,
+			hovLang ? ColorUtils.withAlpha(c1, 80) : ColorUtils.withAlpha(0xFF0D111A, 150), 6.0f);
+		FontRenderer2D.drawCentered(context, Lang.get().code, langX + langW * 0.5f, langY + 5.5f, 0.76f,
+			ColorUtils.mulAlpha(hovLang ? 0xFFFFFFFF : theme.getTextPrimary(), open), FontRenderer2D.Weight.BOLD, false);
 	}
 
 	@Override
@@ -222,6 +243,10 @@ public class CustomTitleScreen extends Screen {
 		}
 		if (isInside(mx, my, dockX + segW * 2.0f, dockY, segW, dockH)) {
 			this.client.scheduleStop();
+			return true;
+		}
+		if (isInside(mx, my, this.width - 42.0f, 12.0f, 30.0f, 18.0f)) {
+			Lang.toggle();
 			return true;
 		}
 

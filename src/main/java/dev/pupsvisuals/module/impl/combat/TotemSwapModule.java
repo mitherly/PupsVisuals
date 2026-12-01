@@ -221,7 +221,9 @@ public class TotemSwapModule extends Module {
 		if (notifyIfMissing) {
 			PupsVisuals.get().getNotificationManager().push(
 				"TotemSwap",
-				fromInventory.isEnabled() ? "В инвентаре нет тотема" : "В хотбаре нет тотема",
+				fromInventory.isEnabled()
+					? dev.pupsvisuals.util.i18n.Lang.t("В инвентаре нет тотема", "No totem in inventory")
+					: dev.pupsvisuals.util.i18n.Lang.t("В хотбаре нет тотема", "No totem in hotbar"),
 				NotificationManager.Type.INFO,
 				1400L
 			);

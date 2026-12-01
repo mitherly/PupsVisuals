@@ -18,7 +18,7 @@ import java.util.List;
 
 public class ArrayListModule extends Module {
 	public final BooleanSetting hideHudModules = addSetting(new BooleanSetting("Скрывать HUD", "Не показывать HUD-модули в списке", true));
-	public final BooleanSetting glow = addSetting(new BooleanSetting("Свечение полоски", "Подсветка боковой линии", true));
+	public final BooleanSetting glow = addSetting(new BooleanSetting("Свечение полоски", "Подсветка боковой линии", false));
 
 	private final List<Module> cachedList = new ArrayList<>();
 	private int lastEnabledHash = -1;

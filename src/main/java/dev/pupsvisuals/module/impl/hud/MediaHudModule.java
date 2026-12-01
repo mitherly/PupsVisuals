@@ -385,8 +385,8 @@ public class MediaHudModule extends Module {
 			return;
 		}
 
-		String title = active ? mediaTitle : "Now Playing";
-		String artist = active ? (mediaArtist.isEmpty() ? "Windows Media" : mediaArtist) : "Включите трек в системе";
+		String title = active ? mediaTitle : dev.pupsvisuals.util.i18n.Lang.tr("Now Playing");
+		String artist = active ? (mediaArtist.isEmpty() ? "Windows Media" : mediaArtist) : dev.pupsvisuals.util.i18n.Lang.t("Включите трек в системе", "Play media on your PC");
 		if (title.length() > 22) title = title.substring(0, 21) + "…";
 		if (artist.length() > 26) artist = artist.substring(0, 25) + "…";
 

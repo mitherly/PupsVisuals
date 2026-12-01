@@ -37,12 +37,13 @@ public class WingtipTrailsModule extends Module {
 	private static class LensDrop {
 		float nx, ny;
 		float radius;
-		float vy;
+		float elongation;
+		float vx, vy;
 		long bornMs, lifeMs;
 	}
 
 	private final Deque<WingSample> wingSamples = new ArrayDeque<>();
-	private final List<LensDrop> drops = new ArrayList<>(24);
+	private final List<LensDrop> drops = new ArrayList<>(36);
 	private long lastTickMs = 0L;
 	private long lastFrameNanos = System.nanoTime();
 
@@ -140,23 +141,30 @@ public class WingtipTrailsModule extends Module {
 		long now = System.currentTimeMillis();
 
 		BlockPos headPos = mc.player.getBlockPos().up();
+		AmbienceModule amb = PupsVisuals.get().getModuleManager().get(AmbienceModule.class);
+		boolean snowOnly = amb != null && amb.isEnabled() && amb.weather.is("Snow");
 		boolean exposedRain = !mc.player.isSubmergedInWater()
-			&& mc.world.isRaining()
-			&& mc.world.hasRain(headPos)
-			&& mc.player.getPitch() < 22.0f;
+			&& !snowOnly
+			&& mc.world.getRainGradient(1.0f) > 0.18f
+			&& mc.world.isSkyVisible(headPos)
+			&& mc.player.getPitch() < 54.0f;
 
 		if (exposedRain) {
-			float lookFactor = MathHelper.clamp((22.0f - mc.player.getPitch()) / 65.0f, 0.15f, 1.0f);
-			int cap = Math.min(26, Math.round(16 * rainIntensity.getFloat() * lookFactor));
+			float lookFactor = MathHelper.clamp((54.0f - mc.player.getPitch()) / 85.0f, 0.25f, 1.15f);
+			double speed = mc.player.getVelocity().horizontalLength();
+			float speedFactor = (float) MathHelper.clamp(1.0 + speed * 1.4, 1.0, 1.65);
+			int cap = Math.min(36, Math.round(22 * rainIntensity.getFloat() * lookFactor * speedFactor));
 			ThreadLocalRandom rng = ThreadLocalRandom.current();
-			if (drops.size() < cap && rng.nextFloat() < 0.28f * rainIntensity.getFloat()) {
+			if (drops.size() < cap && rng.nextFloat() < 0.38f * rainIntensity.getFloat() * speedFactor) {
 				LensDrop d = new LensDrop();
-				d.nx = rng.nextFloat() * 0.92f + 0.04f;
-				d.ny = rng.nextFloat() * 0.72f + 0.04f;
-				d.radius = (float) rng.nextDouble(2.6, 5.4);
-				d.vy = (float) rng.nextDouble(0.015, 0.045);
+				d.nx = rng.nextFloat() * 0.94f + 0.03f;
+				d.ny = rng.nextFloat() * 0.68f + 0.03f;
+				d.radius = (float) rng.nextDouble(2.2, 5.2);
+				d.elongation = (float) rng.nextDouble(0.25, 0.85);
+				d.vx = (float) rng.nextDouble(-0.004, 0.004);
+				d.vy = (float) rng.nextDouble(0.018, 0.068) * speedFactor;
 				d.bornMs = now;
-				d.lifeMs = rng.nextLong(1400L, 2600L);
+				d.lifeMs = rng.nextLong(1250L, 2500L);
 				drops.add(d);
 			}
 		}
@@ -164,19 +172,45 @@ public class WingtipTrailsModule extends Module {
 		for (int i = drops.size() - 1; i >= 0; i--) {
 			LensDrop d = drops.get(i);
 			long age = now - d.bornMs;
-			if (age >= d.lifeMs || d.ny > 1.02f) {
+			if (age >= d.lifeMs || d.ny > 1.03f) {
 				drops.remove(i);
 				continue;
 			}
+			d.vy = Math.min(0.14f, d.vy + dt * 0.024f);
+			d.nx += d.vx * dt;
 			d.ny += d.vy * dt;
+
 			float t = age / (float) d.lifeMs;
 			float alpha = (float) Math.sin(t * Math.PI);
 			float x = d.nx * sw;
 			float y = d.ny * sh;
+			float w = d.radius * 1.65f;
+			float h = d.radius * (1.95f + d.elongation);
 
-			Render2D.circle(ctx, x, y, d.radius, ColorUtils.withAlpha(0xFFC8E4FF, Math.round(32 * alpha)));
-			Render2D.ring(ctx, x, y, d.radius, 1.0f, ColorUtils.withAlpha(0xFFFFFFFF, Math.round(64 * alpha)));
-			Render2D.circle(ctx, x - d.radius * 0.28f, y - d.radius * 0.28f, d.radius * 0.22f, ColorUtils.withAlpha(0xFFFFFFFF, Math.round(85 * alpha)));
+			// Thin wet streak left behind sliding droplet
+			float trailLen = MathHelper.clamp(d.vy * 195.0f, 3.5f, 19.0f);
+			Render2D.roundedRectVertical(
+				ctx, x - w * 0.22f, y - h * 0.45f - trailLen, w * 0.44f, trailLen, w * 0.22f,
+				ColorUtils.withAlpha(0xFFCDE7FF, 0),
+				ColorUtils.withAlpha(0xFFD6EEFF, Math.round(34 * alpha))
+			);
+
+			// Soft dark refractive edge silhouette + vertical glass droplet body
+			Render2D.roundedOutline(ctx, x - w * 0.5f - 0.4f, y - h * 0.5f - 0.4f, w + 0.8f, h + 0.8f, w * 0.5f, 0.8f,
+				ColorUtils.withAlpha(0xFF0A1424, Math.round(32 * alpha)));
+			Render2D.roundedRectVertical(
+				ctx, x - w * 0.5f, y - h * 0.5f, w, h, w * 0.5f,
+				ColorUtils.withAlpha(0xFF9ACBFF, Math.round(24 * alpha)),
+				ColorUtils.withAlpha(0xFFE5F4FF, Math.round(62 * alpha))
+			);
+			Render2D.roundedOutline(ctx, x - w * 0.5f, y - h * 0.5f, w, h, w * 0.5f, 0.7f,
+				ColorUtils.withAlpha(0xFFFFFFFF, Math.round(72 * alpha)));
+
+			// Upper-left crisp specular glint & tiny lower caustic bounce
+			Render2D.circle(ctx, x - w * 0.16f, y - h * 0.22f, Math.max(0.8f, d.radius * 0.21f),
+				ColorUtils.withAlpha(0xFFFFFFFF, Math.round(135 * alpha)));
+			Render2D.circle(ctx, x + w * 0.11f, y + h * 0.23f, Math.max(0.55f, d.radius * 0.14f),
+				ColorUtils.withAlpha(0xFFD8F0FF, Math.round(80 * alpha)));
 		}
 	}
 }

@@ -55,32 +55,31 @@ public class ArmorHudModule extends Module {
 		}
 
 		ThemeManager theme = PupsVisuals.get().getThemeManager();
-		float slotW = 21.0f;
-		float width = Math.max(28.0f, items.size() * slotW + 8.0f);
-		float height = showPercent.isEnabled() ? 31.0f : 24.0f;
+		float slotW = 19.0f;
+		float width = Math.max(24.0f, items.size() * slotW + 7.0f);
+		float height = showPercent.isEnabled() ? 27.0f : 21.0f;
 
 		bounds.setWidth(width);
 		bounds.setHeight(height);
 
 		int accent = theme.getAccent(6);
 		Render2D.glassCard(
-			ctx, x, y, width, height, Math.min(theme.getCornerRadius(), 7.0f),
+			ctx, x, y, width, height, Math.min(theme.getCornerRadius(), 6.5f),
 			theme.getSurfaceDark(), theme.getSurfaceCard(),
-			ColorUtils.withAlpha(accent, 90),
-			ColorUtils.withAlpha(accent, Math.round(45 * theme.getGlowIntensity())),
-			7.0f
+			ColorUtils.withAlpha(accent, 70),
+			0, 0.0f
 		);
 
-		float cx = x + 6.0f;
+		float cx = x + 4.5f;
 		for (ItemStack stack : items) {
-			ctx.drawItem(stack, Math.round(cx), Math.round(y + 3.0f));
+			ctx.drawItem(stack, Math.round(cx), Math.round(y + 2.0f));
 			if (showPercent.isEnabled() && stack.isDamageable()) {
 				int max = Math.max(1, stack.getMaxDamage());
 				float frac = Math.max(0.0f, Math.min(1.0f, (max - stack.getDamage()) / (float) max));
 				int pct = Math.round(frac * 100.0f);
 				int col = frac > 0.5f ? ColorUtils.lerp(0xFFF59E0B, 0xFF22C55E, (frac - 0.5f) * 2.0f)
 					: ColorUtils.lerp(0xFFEF4444, 0xFFF59E0B, frac * 2.0f);
-				FontRenderer2D.drawCentered(ctx, pct + "%", cx + 8.0f, y + 21.5f, 0.62f, col, FontRenderer2D.Weight.SEMIBOLD, false);
+				FontRenderer2D.drawCentered(ctx, pct + "%", cx + 8.0f, y + 18.5f, 0.60f, col, FontRenderer2D.Weight.SEMIBOLD, false);
 			}
 			cx += slotW;
 		}

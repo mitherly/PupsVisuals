@@ -94,14 +94,14 @@ public class CustomBarsModule extends Module {
 		if (showArmor.isEnabled()) {
 			int armor = mc.player.getArmor();
 			if (armor > 0) {
-				String aTxt = "Броня " + armor;
+				String aTxt = dev.pupsvisuals.util.i18n.Lang.t("Броня ", "Armor ") + armor;
 				FontRenderer2D.drawScaled(ctx, aTxt, x + 3.0f, y - 9.0f, ColorUtils.withAlpha(0xFF93C5FD, 235), 0.72f, FontRenderer2D.Weight.SEMIBOLD);
 			}
 			int air = mc.player.getAir();
 			int maxAir = mc.player.getMaxAir();
 			if (air < maxAir) {
 				int pct = Math.max(0, Math.round((air / (float) maxAir) * 100.0f));
-				String airTxt = "Воздух " + pct + "%";
+				String airTxt = dev.pupsvisuals.util.i18n.Lang.t("Воздух ", "Air ") + pct + "%";
 				float aw = FontRenderer2D.widthScaled(airTxt, 0.72f, FontRenderer2D.Weight.SEMIBOLD);
 				FontRenderer2D.drawScaled(ctx, airTxt, rx + halfW - aw - 3.0f, y - 9.0f, ColorUtils.withAlpha(0xFF38BDF8, 240), 0.72f, FontRenderer2D.Weight.SEMIBOLD);
 			}

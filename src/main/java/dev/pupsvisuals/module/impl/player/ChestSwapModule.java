@@ -70,7 +70,9 @@ public class ChestSwapModule extends Module {
 		if (targetSlot < 0) {
 			PupsVisuals.get().getNotificationManager().push(
 				"ChestSwap",
-				wearingElytra ? "В хотбаре нет нагрудника" : "В хотбаре нет элитр",
+				wearingElytra
+					? dev.pupsvisuals.util.i18n.Lang.t("В хотбаре нет нагрудника", "No chestplate in hotbar")
+					: dev.pupsvisuals.util.i18n.Lang.t("В хотбаре нет элитр", "No elytra in hotbar"),
 				NotificationManager.Type.INFO,
 				1400L
 			);
@@ -84,7 +86,9 @@ public class ChestSwapModule extends Module {
 		if (res.isAccepted()) {
 			PupsVisuals.get().getNotificationManager().push(
 				"ChestSwap",
-				wearingElytra ? "Надет нагрудник" : "Надеты элитры",
+				wearingElytra
+					? dev.pupsvisuals.util.i18n.Lang.t("Надет нагрудник", "Equipped chestplate")
+					: dev.pupsvisuals.util.i18n.Lang.t("Надеты элитры", "Equipped elytra"),
 				NotificationManager.Type.SUCCESS,
 				1200L
 			);

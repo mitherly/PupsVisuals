@@ -10,6 +10,7 @@ import dev.pupsvisuals.module.impl.combat.ExplosiveRadiusModule;
 import dev.pupsvisuals.module.impl.combat.HitColorModule;
 import dev.pupsvisuals.module.impl.combat.HitMarkersModule;
 import dev.pupsvisuals.module.impl.combat.HitParticlesModule;
+import dev.pupsvisuals.module.impl.combat.HitRing3DModule;
 import dev.pupsvisuals.module.impl.combat.HitSoundsModule;
 import dev.pupsvisuals.module.impl.combat.KillEffectsModule;
 import dev.pupsvisuals.module.impl.combat.MaceSmashModule;
@@ -90,23 +91,35 @@ import dev.pupsvisuals.module.impl.world.BlockPopModule;
 import dev.pupsvisuals.module.impl.world.BreakProgressModule;
 import dev.pupsvisuals.module.impl.world.ChatBubblesModule;
 import dev.pupsvisuals.module.impl.world.CineSkyModule;
+import dev.pupsvisuals.module.impl.world.ColorGradingModule;
 import dev.pupsvisuals.module.impl.world.CustomFogModule;
+import dev.pupsvisuals.module.impl.world.EmberFloatModule;
 import dev.pupsvisuals.module.impl.world.EntityTrailsModule;
+import dev.pupsvisuals.module.impl.world.FirefliesModule;
 import dev.pupsvisuals.module.impl.world.FootprintsModule;
 import dev.pupsvisuals.module.impl.world.FullbrightModule;
 import dev.pupsvisuals.module.impl.world.GlowingItemsModule;
+import dev.pupsvisuals.module.impl.world.HorizonRaysModule;
 import dev.pupsvisuals.module.impl.world.ItemPhysicsModule;
 import dev.pupsvisuals.module.impl.world.JumpCirclesModule;
 import dev.pupsvisuals.module.impl.world.LandDustModule;
+import dev.pupsvisuals.module.impl.world.LightBloomModule;
+import dev.pupsvisuals.module.impl.world.LowMistModule;
+import dev.pupsvisuals.module.impl.world.MotionBlurModule;
 import dev.pupsvisuals.module.impl.world.PearlTimerModule;
+import dev.pupsvisuals.module.impl.world.SunFlareModule;
 import dev.pupsvisuals.module.impl.world.TrailsModule;
+import dev.pupsvisuals.module.impl.world.WaterCausticsModule;
 import dev.pupsvisuals.module.impl.world.WaterRipplesModule;
 import dev.pupsvisuals.module.impl.world.WaypointsModule;
+import dev.pupsvisuals.module.impl.world.WetPuddlesModule;
+import dev.pupsvisuals.module.impl.world.WindStreamsModule;
 import dev.pupsvisuals.module.impl.world.WingtipTrailsModule;
 import dev.pupsvisuals.module.impl.world.WorldParticlesModule;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.pupsvisuals.render.PupsPipelines;
 import dev.pupsvisuals.ui.gui.ClickGuiScreen;
+import dev.pupsvisuals.ui.gui.ReplayViewerScreen;
 import dev.pupsvisuals.ui.hud.HudBounds;
 import dev.pupsvisuals.util.CapeManager;
 import dev.pupsvisuals.ui.hud.HudEditorScreen;
@@ -241,6 +254,7 @@ public class PupsVisuals implements ClientModInitializer {
 		moduleManager.register(new HitMarkersModule());
 		moduleManager.register(new TrajectoriesModule());
 		moduleManager.register(new HitParticlesModule());
+		moduleManager.register(new HitRing3DModule());
 		moduleManager.register(new CritParticlesModule());
 		moduleManager.register(new DamageNumbersModule());
 		moduleManager.register(new TotemPopModule());
@@ -280,6 +294,17 @@ public class PupsVisuals implements ClientModInitializer {
 		moduleManager.register(new WingtipTrailsModule());
 		moduleManager.register(new BlockPopModule());
 		moduleManager.register(new LandDustModule());
+		moduleManager.register(new SunFlareModule());
+		moduleManager.register(new HorizonRaysModule());
+		moduleManager.register(new FirefliesModule());
+		moduleManager.register(new WindStreamsModule());
+		moduleManager.register(new WaterCausticsModule());
+		moduleManager.register(new LightBloomModule());
+		moduleManager.register(new ColorGradingModule());
+		moduleManager.register(new MotionBlurModule());
+		moduleManager.register(new WetPuddlesModule());
+		moduleManager.register(new EmberFloatModule());
+		moduleManager.register(new LowMistModule());
 
 		// Player
 		moduleManager.register(new NameTagsModule());
@@ -431,17 +456,21 @@ public class PupsVisuals implements ClientModInitializer {
 				return 1;
 			}).then(ClientCommandManager.literal("clip").executes(ctx -> {
 				InstantReplayModule replay = moduleManager.get(InstantReplayModule.class);
-				if (replay != null) replay.saveNow("Команда");
+				if (replay != null) replay.saveNow(dev.pupsvisuals.util.i18n.Lang.t("Команда", "Command"));
+				return 1;
+			})).then(ClientCommandManager.literal("replay").executes(ctx -> {
+				MinecraftClient mc = MinecraftClient.getInstance();
+				mc.execute(() -> mc.setScreen(new ReplayViewerScreen(null)));
 				return 1;
 			})).then(ClientCommandManager.literal("cfg")
 				.then(ClientCommandManager.literal("list").executes(ctx -> {
 					java.util.List<String> list = configManager.listProfiles();
-					notificationManager.push("Конфиги", list.isEmpty() ? "Нет профилей" : String.join(", ", list), NotificationManager.Type.INFO, 2800L);
+					notificationManager.push(dev.pupsvisuals.util.i18n.Lang.t("Конфиги", "Configs"), list.isEmpty() ? dev.pupsvisuals.util.i18n.Lang.t("Нет профилей", "No profiles") : String.join(", ", list), NotificationManager.Type.INFO, 2800L);
 					return 1;
 				}))
 				.then(ClientCommandManager.literal("folder").executes(ctx -> {
 					configManager.openFolder();
-					notificationManager.push("Конфиги", "Папка config/pupsvisuals открыта", NotificationManager.Type.INFO, 1800L);
+					notificationManager.push(dev.pupsvisuals.util.i18n.Lang.t("Конфиги", "Configs"), dev.pupsvisuals.util.i18n.Lang.t("Папка config/pupsvisuals открыта", "Opened config/pupsvisuals folder"), NotificationManager.Type.INFO, 1800L);
 					return 1;
 				}))
 				.then(ClientCommandManager.literal("save")
@@ -449,14 +478,14 @@ public class PupsVisuals implements ClientModInitializer {
 						String name = ConfigManager.sanitize(StringArgumentType.getString(ctx, "name"));
 						switchProfile(name);
 						configManager.save(name);
-						notificationManager.push("Конфиг", "Сохранён: " + name, NotificationManager.Type.SUCCESS, 2000L);
+						notificationManager.push(dev.pupsvisuals.util.i18n.Lang.t("Конфиг", "Config"), dev.pupsvisuals.util.i18n.Lang.t("Сохранён: ", "Saved: ") + name, NotificationManager.Type.SUCCESS, 2000L);
 						return 1;
 					})))
 				.then(ClientCommandManager.literal("load")
 					.then(ClientCommandManager.argument("name", StringArgumentType.word()).executes(ctx -> {
 						String name = ConfigManager.sanitize(StringArgumentType.getString(ctx, "name"));
 						switchProfile(name);
-						notificationManager.push("Конфиг", "Загружен: " + name, NotificationManager.Type.SUCCESS, 2000L);
+						notificationManager.push(dev.pupsvisuals.util.i18n.Lang.t("Конфиг", "Config"), dev.pupsvisuals.util.i18n.Lang.t("Загружен: ", "Loaded: ") + name, NotificationManager.Type.SUCCESS, 2000L);
 						return 1;
 					})))
 				.then(ClientCommandManager.literal("del")
@@ -464,14 +493,14 @@ public class PupsVisuals implements ClientModInitializer {
 						String name = ConfigManager.sanitize(StringArgumentType.getString(ctx, "name"));
 						if (name.equalsIgnoreCase(activeProfile)) switchProfile("default");
 						boolean ok = configManager.deleteProfile(name);
-						notificationManager.push("Конфиг", ok ? "Удалён: " + name : "Не удалось удалить " + name, ok ? NotificationManager.Type.INFO : NotificationManager.Type.DISABLE, 2000L);
+						notificationManager.push(dev.pupsvisuals.util.i18n.Lang.t("Конфиг", "Config"), ok ? dev.pupsvisuals.util.i18n.Lang.t("Удалён: ", "Deleted: ") + name : dev.pupsvisuals.util.i18n.Lang.t("Не удалось удалить ", "Failed to delete ") + name, ok ? NotificationManager.Type.INFO : NotificationManager.Type.DISABLE, 2000L);
 						return 1;
 					})))
 				.then(ClientCommandManager.literal("export").executes(ctx -> {
 					String code = configManager.exportShareCode(activeProfile);
 					if (code != null) {
 						MinecraftClient.getInstance().keyboard.setClipboard(code);
-						notificationManager.push("Конфиг", "Share-код скопирован в буфер (" + activeProfile + ")", NotificationManager.Type.SUCCESS, 2200L);
+						notificationManager.push(dev.pupsvisuals.util.i18n.Lang.t("Конфиг", "Config"), dev.pupsvisuals.util.i18n.Lang.t("Share-код скопирован в буфер (", "Share code copied (") + activeProfile + ")", NotificationManager.Type.SUCCESS, 2200L);
 					}
 					return 1;
 				}))
@@ -483,9 +512,9 @@ public class PupsVisuals implements ClientModInitializer {
 							String imported = configManager.importShareCode(name, code);
 							if (imported != null) {
 								switchProfile(imported);
-								notificationManager.push("Конфиг", "Импортирован: " + imported, NotificationManager.Type.SUCCESS, 2200L);
+								notificationManager.push(dev.pupsvisuals.util.i18n.Lang.t("Конфиг", "Config"), dev.pupsvisuals.util.i18n.Lang.t("Импортирован: ", "Imported: ") + imported, NotificationManager.Type.SUCCESS, 2200L);
 							} else {
-								notificationManager.push("Конфиг", "Неверный формат PUPSCFG", NotificationManager.Type.DISABLE, 2200L);
+								notificationManager.push(dev.pupsvisuals.util.i18n.Lang.t("Конфиг", "Config"), dev.pupsvisuals.util.i18n.Lang.t("Неверный формат PUPSCFG", "Invalid PUPSCFG format"), NotificationManager.Type.DISABLE, 2200L);
 							}
 							return 1;
 						}))))
@@ -494,14 +523,14 @@ public class PupsVisuals implements ClientModInitializer {
 					CosmeticsModule cos = moduleManager.get(CosmeticsModule.class);
 					java.util.List<String> list = CapeManager.refreshAndList();
 					if (cos != null) cos.refreshCapes();
-					notificationManager.push("Плащи (capes/)", String.join(", ", list), NotificationManager.Type.INFO, 3000L);
+					notificationManager.push(dev.pupsvisuals.util.i18n.Lang.t("Плащи (capes/)", "Capes (capes/)"), String.join(", ", list), NotificationManager.Type.INFO, 3000L);
 					return 1;
 				}))
 				.then(ClientCommandManager.literal("refresh").executes(ctx -> {
 					CapeManager.clearCache();
 					CosmeticsModule cos = moduleManager.get(CosmeticsModule.class);
 					if (cos != null) cos.refreshCapes();
-					notificationManager.push("Плащи", "Папка capes/ обновлена", NotificationManager.Type.SUCCESS, 1800L);
+					notificationManager.push(dev.pupsvisuals.util.i18n.Lang.t("Плащи", "Capes"), dev.pupsvisuals.util.i18n.Lang.t("Папка capes/ обновлена", "capes/ folder refreshed"), NotificationManager.Type.SUCCESS, 1800L);
 					return 1;
 				}))
 				.then(ClientCommandManager.literal("set")
@@ -513,7 +542,7 @@ public class PupsVisuals implements ClientModInitializer {
 							cos.mode.setValue("Custom Cape");
 							cos.customCapeFile.setValue(name);
 							cos.setEnabledSilent(true);
-							notificationManager.push("Плащ", "Выбран: " + cos.customCapeFile.getValue(), NotificationManager.Type.SUCCESS, 2000L);
+							notificationManager.push(dev.pupsvisuals.util.i18n.Lang.t("Плащ", "Cape"), dev.pupsvisuals.util.i18n.Lang.t("Выбран: ", "Selected: ") + dev.pupsvisuals.util.i18n.Lang.tr(cos.customCapeFile.getValue()), NotificationManager.Type.SUCCESS, 2000L);
 						}
 						return 1;
 					})))
@@ -530,7 +559,7 @@ public class PupsVisuals implements ClientModInitializer {
 						if (wp != null && mc.player != null && mc.world != null) {
 							String name = StringArgumentType.getString(ctx, "name");
 							wp.addWaypoint(name, new Vec3d(mc.player.getX(), mc.player.getY() + 1.0, mc.player.getZ()), mc.world.getRegistryKey().getValue().toString(), themeManager.getPrimary());
-							notificationManager.push("Waypoints", "Метка \"" + name + "\" создана", NotificationManager.Type.SUCCESS, 2000L);
+							notificationManager.push("Waypoints", dev.pupsvisuals.util.i18n.Lang.t("Метка \"" + name + "\" создана", "Waypoint \"" + name + "\" created"), NotificationManager.Type.SUCCESS, 2000L);
 						}
 						return 1;
 					})))
@@ -540,7 +569,7 @@ public class PupsVisuals implements ClientModInitializer {
 						if (wp != null) {
 							String name = StringArgumentType.getString(ctx, "name");
 							boolean removed = wp.removeWaypoint(name);
-							notificationManager.push("Waypoints", removed ? "Метка \"" + name + "\" удалена" : "Метка не найдена", removed ? NotificationManager.Type.INFO : NotificationManager.Type.DISABLE, 1800L);
+							notificationManager.push("Waypoints", removed ? dev.pupsvisuals.util.i18n.Lang.t("Метка \"" + name + "\" удалена", "Waypoint \"" + name + "\" deleted") : dev.pupsvisuals.util.i18n.Lang.t("Метка не найдена", "Waypoint not found"), removed ? NotificationManager.Type.INFO : NotificationManager.Type.DISABLE, 1800L);
 						}
 						return 1;
 					})))
@@ -548,7 +577,7 @@ public class PupsVisuals implements ClientModInitializer {
 					WaypointsModule wp = moduleManager.get(WaypointsModule.class);
 					if (wp != null) {
 						wp.clearWaypoints();
-						notificationManager.push("Waypoints", "Все метки очищены", NotificationManager.Type.INFO, 1800L);
+						notificationManager.push("Waypoints", dev.pupsvisuals.util.i18n.Lang.t("Все метки очищены", "All waypoints cleared"), NotificationManager.Type.INFO, 1800L);
 					}
 					return 1;
 				})));
@@ -592,6 +621,9 @@ public class PupsVisuals implements ClientModInitializer {
 
 				CritParticlesModule cp = moduleManager.get(CritParticlesModule.class);
 				if (cp != null) cp.onHit(living, isCrit);
+
+				HitRing3DModule hr = moduleManager.get(HitRing3DModule.class);
+				if (hr != null) hr.onHit(living, isCrit);
 
 				AutoScreenshotModule as = moduleManager.get(AutoScreenshotModule.class);
 				if (as != null) as.trackAttack(living);
@@ -683,6 +715,7 @@ public class PupsVisuals implements ClientModInitializer {
 		ActionBarRestylerModule actionBarRestyler = moduleManager.get(ActionBarRestylerModule.class);
 		InstantReplayModule instantReplay = moduleManager.get(InstantReplayModule.class);
 		WingtipTrailsModule wingTrails = moduleManager.get(WingtipTrailsModule.class);
+		SunFlareModule sunFlare = moduleManager.get(SunFlareModule.class);
 		DepthTintModule depthTint = moduleManager.get(DepthTintModule.class);
 		ShieldHudModule shieldHud = moduleManager.get(ShieldHudModule.class);
 		WTapCueModule wTapCue = moduleManager.get(WTapCueModule.class);
@@ -702,6 +735,7 @@ public class PupsVisuals implements ClientModInitializer {
 				if (depthTint != null) depthTint.renderOverlay(ctx, sw, sh);
 				if (speedLines != null) speedLines.renderOverlay(ctx, sw, sh);
 				if (lowHealthPulse != null) lowHealthPulse.renderOverlay(ctx, sw, sh);
+				if (sunFlare != null) sunFlare.renderOverlay(ctx, sw, sh);
 				if (wingTrails != null) wingTrails.renderRainHud(ctx, sw, sh);
 				hudManager.renderAll(ctx, false, null, null);
 				if (hitMarkers != null) hitMarkers.render(ctx);
@@ -742,6 +776,15 @@ public class PupsVisuals implements ClientModInitializer {
 		WaterRipplesModule waterRipples = moduleManager.get(WaterRipplesModule.class);
 		BlockPopModule blockPop = moduleManager.get(BlockPopModule.class);
 		LandDustModule landDust = moduleManager.get(LandDustModule.class);
+		HorizonRaysModule horizonRays = moduleManager.get(HorizonRaysModule.class);
+		FirefliesModule fireflies = moduleManager.get(FirefliesModule.class);
+		WindStreamsModule windStreams = moduleManager.get(WindStreamsModule.class);
+		WaterCausticsModule waterCaustics = moduleManager.get(WaterCausticsModule.class);
+		LightBloomModule lightBloom = moduleManager.get(LightBloomModule.class);
+		HitRing3DModule hitRing3d = moduleManager.get(HitRing3DModule.class);
+		WetPuddlesModule wetPuddles = moduleManager.get(WetPuddlesModule.class);
+		EmberFloatModule emberFloat = moduleManager.get(EmberFloatModule.class);
+		LowMistModule lowMist = moduleManager.get(LowMistModule.class);
 
 		WorldRenderEvents.AFTER_ENTITIES.register(context -> {
 			MinecraftClient mc = MinecraftClient.getInstance();
@@ -755,10 +798,19 @@ public class PupsVisuals implements ClientModInitializer {
 			float tickDelta = mc.getRenderTickCounter().getTickProgress(false);
 
 			if (ambience != null) ambience.renderSkyAurora(matrices, consumers, camPos, camRot);
+			if (horizonRays != null) horizonRays.renderWorld(matrices, consumers, camPos);
+			if (waterCaustics != null) waterCaustics.renderWorld(matrices, consumers, camPos);
+			if (wetPuddles != null) wetPuddles.renderWorld(matrices, consumers, camPos);
+			if (lowMist != null) lowMist.renderWorld(matrices, consumers, camPos);
+			if (lightBloom != null) lightBloom.renderWorld(matrices, consumers, camPos, camRot);
+			if (fireflies != null) fireflies.renderWorld(matrices, consumers, camPos, camRot);
+			if (windStreams != null) windStreams.renderWorld(matrices, consumers, camPos, camRot);
+			if (emberFloat != null) emberFloat.renderWorld(matrices, consumers, camPos, camRot);
 			if (targetEsp != null) targetEsp.renderWorld(matrices, consumers, camPos, camRot, tickDelta);
 			if (attackRange != null) attackRange.renderWorld(matrices, consumers, camPos, tickDelta);
 			if (trajectories != null) trajectories.renderWorld(matrices, consumers, camPos, tickDelta);
 			if (hitParticles != null) hitParticles.renderWorld(matrices, consumers, camPos, camRot);
+			if (hitRing3d != null) hitRing3d.renderWorld(matrices, consumers, camPos, camRot);
 			if (critParticles != null) critParticles.renderWorld(matrices, consumers, camPos, camRot);
 			if (damageNumbers != null) damageNumbers.renderWorld(matrices, consumers, camPos, camRot);
 			if (totemPop != null) totemPop.renderWorld(matrices, consumers, camPos, camRot);
@@ -854,7 +906,23 @@ public class PupsVisuals implements ClientModInitializer {
 		if (!configManager.load(name)) {
 			// Apply curated defaults for newly created quick profiles
 			ClickGuiModule gui = moduleManager.get(ClickGuiModule.class);
-			if ("white".equalsIgnoreCase(name)) {
+			if ("dark".equalsIgnoreCase(name)) {
+				if (gui != null) {
+					gui.hudStyle.setValue("Clean Dark");
+					gui.themePreset.setValue("Midnight Pulse");
+					gui.customColors.setValue(false);
+					gui.glowIntensity.setValue(0.08);
+					gui.animatedGradient.setValue(false);
+					gui.animatedBorders.setValue(false);
+					gui.syncThemeToManager();
+				}
+				setEnabledSafe(OptimizationModule.class, true);
+				setEnabledSafe(CleanMenusModule.class, true);
+				setEnabledSafe(DynamicIslandModule.class, true);
+				setEnabledSafe(InfoHudModule.class, true);
+				setEnabledSafe(TargetHudModule.class, true);
+				setEnabledSafe(AutoSprintModule.class, true);
+			} else if ("white".equalsIgnoreCase(name)) {
 				if (gui != null) {
 					gui.themePreset.setValue("iOS Ice");
 					gui.hudStyle.setValue("Liquid Glass");

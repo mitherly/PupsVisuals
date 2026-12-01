@@ -79,7 +79,7 @@ public class TotemPopModule extends Module {
 		if (notify.isEnabled()) {
 			PupsVisuals.get().getNotificationManager().push(
 				"Totem Pop",
-				entity.getName().getString() + " сжёг тотем (#" + count + ")",
+				entity.getName().getString() + dev.pupsvisuals.util.i18n.Lang.t(" сжёг тотем (#", " popped totem (#") + count + ")",
 				NotificationManager.Type.INFO,
 				2400L
 			);

@@ -76,8 +76,8 @@ public class CustomTabListModule extends Module {
 		Render2D.roundedRectHorizontal(ctx, x + 22.0f, y + 2.0f, totalW - 44.0f, 1.8f, 0.9f, c1, c2);
 
 		float curY = y + pad;
-		String countStr = "Онлайн: " + entries.size();
-		FontRenderer2D.draw(ctx, "Игроки", x + pad, curY, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD);
+		String countStr = dev.pupsvisuals.util.i18n.Lang.t("Онлайн: ", "Online: ") + entries.size();
+		FontRenderer2D.draw(ctx, dev.pupsvisuals.util.i18n.Lang.t("Игроки", "Players"), x + pad, curY, theme.getTextPrimary(), FontRenderer2D.Weight.BOLD);
 		float cw = FontRenderer2D.widthScaled(countStr, 0.85f, FontRenderer2D.Weight.SEMIBOLD);
 		FontRenderer2D.drawScaled(ctx, countStr, x + totalW - pad - cw, curY + 1.0f, c1, 0.85f, FontRenderer2D.Weight.SEMIBOLD);
 		curY += 15.0f;

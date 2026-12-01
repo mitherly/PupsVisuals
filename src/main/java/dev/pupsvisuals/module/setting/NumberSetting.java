@@ -60,13 +60,14 @@ public class NumberSetting extends Setting<Double> {
 	}
 
 	public String format() {
+		String displaySuffix = dev.pupsvisuals.util.i18n.Lang.suffix(suffix);
 		if (step >= 1.0 && Math.abs(value - Math.round(value)) < 1e-6) {
-			return Math.round(value) + suffix;
+			return Math.round(value) + displaySuffix;
 		}
 		if (step >= 0.1) {
-			return String.format(Locale.US, "%.1f%s", value, suffix);
+			return String.format(Locale.US, "%.1f%s", value, displaySuffix);
 		}
-		return String.format(Locale.US, "%.2f%s", value, suffix);
+		return String.format(Locale.US, "%.2f%s", value, displaySuffix);
 	}
 
 	private static double clampAndSnap(double v, double min, double max, double step) {

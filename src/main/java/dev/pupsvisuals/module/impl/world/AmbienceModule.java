@@ -11,9 +11,16 @@ import dev.pupsvisuals.render.PupsPipelines;
 import dev.pupsvisuals.render.Render3D;
 import dev.pupsvisuals.util.color.ColorUtils;
 import dev.pupsvisuals.util.color.ThemeManager;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.LeavesBlock;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -25,7 +32,9 @@ import java.util.concurrent.ThreadLocalRandom;
 public class AmbienceModule extends Module {
 	public final ModeSetting timePreset = addSetting(new ModeSetting("Время суток", "Фиксация времени на клиенте", "Night", "Night", "Sunset", "Noon", "Sunrise", "Custom"));
 	public final NumberSetting customTime = addSetting(new NumberSetting("Тик времени", "Ручной выбор времени суток", 18000.0, 0.0, 24000.0, 250.0));
-	public final ModeSetting weather = addSetting(new ModeSetting("Погода", "Погода только на клиенте", "Clear", "Vanilla", "Clear", "Rain", "Thunder"));
+	public final ModeSetting weather = addSetting(new ModeSetting("Погода", "Погода и осадки на клиенте", "Clear", "Vanilla", "Clear", "Rain", "Thunder", "Snow"));
+	public final BooleanSetting winterGround = addSetting(new BooleanSetting("Снежный покров", "Мягкий слой снега и инея на открытых блоках", true));
+	public final NumberSetting snowRadius = addSetting(new NumberSetting("Радиус снега", "Дальность снежного покрова вокруг игрока", 18.0, 10.0, 28.0, 2.0));
 	public final ModeSetting skyPreset = addSetting(new ModeSetting("Атмосфера неба", "Готовая цветовая схема неба и горизонта", "Theme Sync", "Theme Sync", "Neon Night", "Cyber Sunset", "Sakura Dawn", "Obsidian Deep", "Custom", "Vanilla"));
 	public final ColorSetting skyColor = addSetting(new ColorSetting("Цвет неба", "Свой верхний цвет неба", 0xFF281854));
 	public final ColorSetting horizonColor = addSetting(new ColorSetting("Цвет горизонта", "Свой цвет заката и горизонта", 0xFF5B21B6));
@@ -57,9 +66,16 @@ public class AmbienceModule extends Module {
 	private final List<Meteor> meteors = new ArrayList<>();
 	private long nextMeteorAtMs = 0L;
 
+	private record SnowCap(int x, int y, int z, boolean leaves) {}
+	private final List<SnowCap> cachedSnowCaps = new ArrayList<>();
+	private long lastSnowScanMs = 0L;
+	private BlockPos lastSnowScanOrigin = null;
+
 	public AmbienceModule() {
-		super("Ambience", "Время суток, атмосфера неба без швов, падающие звёзды и высокая аврора", Category.WORLD, false);
+		super("Ambience", "Время суток, атмосфера неба, снегопад со снежным покровом и северное сияние", Category.WORLD, false);
 		customTime.visibleWhen(() -> timePreset.is("Custom"));
+		winterGround.visibleWhen(() -> weather.is("Snow"));
+		snowRadius.visibleWhen(() -> weather.is("Snow") && winterGround.isEnabled());
 		skyColor.visibleWhen(() -> skyPreset.is("Custom"));
 		horizonColor.visibleWhen(() -> skyPreset.is("Custom"));
 	}
@@ -216,6 +232,86 @@ public class AmbienceModule extends Module {
 					ColorUtils.withAlpha(m.color, 0)
 				);
 			}
+		}
+
+		if (weather.is("Snow") && winterGround.isEnabled()) {
+			renderWinterGround(matrices, consumers, camPos);
+		} else if (!cachedSnowCaps.isEmpty()) {
+			cachedSnowCaps.clear();
+		}
+	}
+
+	private void renderWinterGround(MatrixStack matrices, VertexConsumerProvider consumers, Vec3d camPos) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc.world == null || mc.player == null) return;
+
+		BlockPos playerBlock = mc.player.getBlockPos();
+		long now = System.currentTimeMillis();
+		int rad = Math.max(8, snowRadius.getInt());
+
+		if (lastSnowScanOrigin == null
+			|| now - lastSnowScanMs > 180L
+			|| playerBlock.getSquaredDistance(lastSnowScanOrigin) > 3.5) {
+			lastSnowScanMs = now;
+			lastSnowScanOrigin = playerBlock;
+			cachedSnowCaps.clear();
+
+			int minY = Math.max(mc.world.getBottomY(), playerBlock.getY() - 10);
+			int maxY = Math.min(mc.world.getTopYInclusive(), playerBlock.getY() + 14);
+			BlockPos.Mutable scan = new BlockPos.Mutable();
+			BlockPos.Mutable up = new BlockPos.Mutable();
+
+			for (int dx = -rad; dx <= rad; dx++) {
+				for (int dz = -rad; dz <= rad; dz++) {
+					if (dx * dx + dz * dz > rad * rad) continue;
+					int bx = playerBlock.getX() + dx;
+					int bz = playerBlock.getZ() + dz;
+					for (int y = maxY; y >= minY; y--) {
+						scan.set(bx, y, bz);
+						BlockState st = mc.world.getBlockState(scan);
+						if (st.isAir() || !st.getFluidState().isEmpty()) continue;
+
+						boolean leaves = st.getBlock() instanceof LeavesBlock;
+						if (!leaves && !st.isSideSolidFullSquare(mc.world, scan, Direction.UP)) {
+							continue;
+						}
+						if (st.isOf(Blocks.SNOW) || st.isOf(Blocks.SNOW_BLOCK) || st.isOf(Blocks.ICE) || st.isOf(Blocks.PACKED_ICE)) {
+							break;
+						}
+
+						up.set(bx, y + 1, bz);
+						BlockState above = mc.world.getBlockState(up);
+						boolean openTop = above.isAir() || above.isReplaceable();
+						if (openTop && above.getFluidState().isEmpty() && !above.isOf(Blocks.SNOW) && mc.world.isSkyVisible(up)) {
+							cachedSnowCaps.add(new SnowCap(bx, y, bz, leaves));
+						}
+						break;
+					}
+				}
+			}
+		}
+
+		if (cachedSnowCaps.isEmpty()) return;
+
+		VertexConsumer vc = consumers.getBuffer(PupsPipelines.WORLD_QUADS_LAYER);
+		Matrix4f mat = matrices.peek().getPositionMatrix();
+		float maxR = Math.max(6.0f, rad);
+
+		for (SnowCap cap : cachedSnowCaps) {
+			float rx = (float) (cap.x - camPos.x);
+			float rz = (float) (cap.z - camPos.z);
+			float distSq = rx * rx + rz * rz;
+			float fade = MathHelper.clamp(1.0f - (float) Math.sqrt(distSq) / maxR, 0.0f, 1.0f);
+			if (fade <= 0.04f) continue;
+
+			float yTop = (float) (cap.y + 1.012 - camPos.y);
+			int a = Math.round((cap.leaves ? 135 : 195) * fade);
+			int col = cap.leaves ? ColorUtils.rgba(222, 240, 255, a) : ColorUtils.rgba(242, 247, 255, a);
+
+			vc.vertex(mat, rx, yTop, rz).color(col);
+			vc.vertex(mat, rx, yTop, rz + 1.0f).color(col);
+			vc.vertex(mat, rx + 1.0f, yTop, rz + 1.0f).color(col);
+			vc.vertex(mat, rx + 1.0f, yTop, rz).color(col);
 		}
 	}
 }

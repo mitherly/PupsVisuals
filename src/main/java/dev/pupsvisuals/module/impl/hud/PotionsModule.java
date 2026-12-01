@@ -9,15 +9,21 @@ import dev.pupsvisuals.ui.hud.HudBounds;
 import dev.pupsvisuals.util.color.ColorUtils;
 import dev.pupsvisuals.util.color.ThemeManager;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.hud.InGameHud;
+import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.util.math.ColorHelper;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class PotionsModule extends Module {
 	public PotionsModule() {
-		super("PotionsHUD", "Активные эффекты зелий и таймеры", Category.HUD, false);
+		super("PotionsHUD", "Активные эффекты зелий с иконками и таймерами", Category.HUD, false);
 	}
 
 	public void render(DrawContext ctx, float x, float y, boolean editorMode, HudBounds bounds) {
@@ -32,58 +38,73 @@ public class PotionsModule extends Module {
 			String title = amp > 1 ? name + " " + toRoman(amp) : name;
 			String dur = inst.isInfinite() ? "∞" : formatTicks(inst.getDuration());
 			int col = ColorUtils.withAlpha(inst.getEffectType().value().getColor(), 255);
-			rows.add(new PotionRow(title, dur, col));
+			rows.add(new PotionRow(inst.getEffectType(), title, dur, col));
 		}
 
 		if (rows.isEmpty()) {
 			if (!editorMode) {
-				bounds.setWidth(112.0f);
-				bounds.setHeight(20.0f);
+				bounds.setWidth(116.0f);
+				bounds.setHeight(24.0f);
 				return;
 			}
-			rows.add(new PotionRow("Скорость II", "01:45", 0xFF38BDF8));
-			rows.add(new PotionRow("Сила II", "02:10", 0xFFF43F5E));
+			rows.add(new PotionRow(StatusEffects.FIRE_RESISTANCE, dev.pupsvisuals.util.i18n.Lang.t("Огнестойкость", "Fire Resistance"), "03:00", 0xFFFF983A));
+			rows.add(new PotionRow(StatusEffects.SPEED, dev.pupsvisuals.util.i18n.Lang.t("Скорость II", "Speed II"), "01:45", 0xFF38BDF8));
+			rows.add(new PotionRow(StatusEffects.STRENGTH, dev.pupsvisuals.util.i18n.Lang.t("Сила II", "Strength II"), "01:12", 0xFFF43F5E));
 		}
 
 		ThemeManager theme = PupsVisuals.get().getThemeManager();
-		float width = 122.0f;
-		float rowH = 16.0f;
-		float pad = 6.0f;
-		float headerH = 16.0f;
+		float width = 114.0f;
+		float headerH = 14.5f;
+		float rowH = 13.5f;
+		float padBottom = 4.5f;
 
 		for (PotionRow row : rows) {
-			float needed = FontRenderer2D.widthScaled(row.title, 0.78f, FontRenderer2D.Weight.MEDIUM)
-				+ FontRenderer2D.widthScaled(row.time, 0.74f, FontRenderer2D.Weight.SEMIBOLD) + 34.0f;
+			float needed = FontRenderer2D.widthScaled(row.title, 0.72f, FontRenderer2D.Weight.MEDIUM)
+				+ FontRenderer2D.widthScaled(row.time, 0.70f, FontRenderer2D.Weight.SEMIBOLD) + 34.0f;
 			if (needed > width) width = needed;
 		}
 
-		float height = headerH + rows.size() * rowH + pad;
+		float height = headerH + rows.size() * rowH + padBottom;
 		bounds.setWidth(width);
 		bounds.setHeight(height);
 
 		int accent = theme.getAccent(4);
 		Render2D.glassCard(
-			ctx, x, y, width, height, Math.min(theme.getCornerRadius(), 8.0f),
+			ctx, x, y, width, height, Math.min(theme.getCornerRadius(), 7.5f),
 			theme.getSurfaceDark(), theme.getSurfaceCard(),
-			ColorUtils.withAlpha(accent, 90),
-			ColorUtils.withAlpha(accent, Math.round(45 * theme.getGlowIntensity())),
-			8.0f
+			ColorUtils.withAlpha(accent, 65),
+			0, 0.0f
 		);
 
-		FontRenderer2D.drawGradient(ctx, "Potions", x + 8, y + 4.5f, 0.76f, theme.getPrimary(), theme.getSecondary(), FontRenderer2D.Weight.BOLD, false);
-		Render2D.roundedRect(ctx, x + 7, y + headerH - 1.0f, width - 14, 1.0f, 0.5f, ColorUtils.withAlpha(theme.getBorder(), 140));
+		// Compact header inside card
+		Render2D.circle(ctx, x + 9.0f, y + 7.5f, 2.2f, accent);
+		FontRenderer2D.drawScaled(ctx, dev.pupsvisuals.util.i18n.Lang.tr("Potions"), x + 15.0f, y + 4.3f, 0.72f, theme.getTextPrimary(), FontRenderer2D.Weight.SEMIBOLD, false);
+		Render2D.roundedRect(ctx, x + 5.0f, y + headerH - 0.5f, width - 10.0f, 1.0f, 0.5f, 0x12FFFFFF);
 
 		float cy = y + headerH + 2.0f;
 		for (PotionRow row : rows) {
-			Render2D.circle(ctx, x + 10.5f, cy + rowH * 0.5f - 1.0f, 2.5f, row.color);
-			FontRenderer2D.drawScaled(ctx, row.title, x + 17.0f, cy + 3.0f, 0.78f, theme.getTextPrimary(), FontRenderer2D.Weight.MEDIUM, false);
-			float tw = FontRenderer2D.widthScaled(row.time, 0.74f, FontRenderer2D.Weight.SEMIBOLD);
-			FontRenderer2D.drawScaled(ctx, row.time, x + width - 8.0f - tw, cy + 3.2f, 0.74f, row.color, FontRenderer2D.Weight.SEMIBOLD, false);
+			if (row.effect != null) {
+				ctx.drawGuiTexture(
+					RenderPipelines.GUI_TEXTURED,
+					InGameHud.getEffectTexture(row.effect),
+					Math.round(x + 6.5f),
+					Math.round(cy + 1.5f),
+					9,
+					9,
+					ColorHelper.getWhite(1.0f)
+				);
+			} else {
+				Render2D.circle(ctx, x + 10.5f, cy + 6.0f, 2.3f, row.color);
+			}
+
+			FontRenderer2D.drawScaled(ctx, row.title, x + 19.0f, cy + 2.2f, 0.72f, theme.getTextPrimary(), FontRenderer2D.Weight.MEDIUM, false);
+			float tw = FontRenderer2D.widthScaled(row.time, 0.70f, FontRenderer2D.Weight.SEMIBOLD);
+			FontRenderer2D.drawScaled(ctx, row.time, x + width - 7.0f - tw, cy + 2.3f, 0.70f, theme.getTextMuted(), FontRenderer2D.Weight.SEMIBOLD, false);
 			cy += rowH;
 		}
 	}
 
-	private record PotionRow(String title, String time, int color) {}
+	private record PotionRow(RegistryEntry<StatusEffect> effect, String title, String time, int color) {}
 
 	private static String formatTicks(int ticks) {
 		int sec = Math.max(0, ticks / 20);
